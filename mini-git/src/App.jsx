@@ -22,7 +22,8 @@ export default function App() {
 
   const loadingRepos = Boolean(token) && loadedToken !== token;
 
-  const [theme, setTheme] = useState(() => localStorage.getItem('minigit-theme') || 'light');
+  // Default to Dark precision mode for the desktop Git client look
+  const [theme, setTheme] = useState(() => localStorage.getItem('minigit-theme') || 'dark');
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -202,12 +203,12 @@ export default function App() {
     );
   }
 
+  const activeView = isCreating ? 'create' : isSettings ? 'settings' : 'repos';
+
   return (
-    <div className="app-container">
+    <div className="ide-shell">
       <Sidebar
-        user={user}
-        repoCount={repos.length}
-        activeView={isSettings ? 'settings' : 'repos'}
+        activeView={activeView}
         theme={theme}
         onToggleTheme={toggleTheme}
         onNavigateHome={handleNavigateHome}
@@ -215,37 +216,47 @@ export default function App() {
         onSettingsClick={handleOpenSettings}
         onLogout={logout}
       />
-      <main className="workspace">
-        <div className="workspace-content">
-          {appError && (
-            <div className="alert-error">
-              <AlertCircle size={15} />
-              <span>{appError}</span>
-            </div>
-          )}
-          {loadingRepos && repos.length === 0 ? (
-            <div className="gh-card" style={{ padding: '48px', textAlign: 'center', color: 'var(--text-muted)' }}>
-              Loading repositories...
-            </div>
-          ) : isCreating ? (
-            <NewRepoForm onAddRepo={handleAddRepo} onCancel={handleNavigateHome} />
-          ) : isSettings ? (
-            <Settings repoCount={repos.length} onResetDemo={handleResetDemo} onLogout={logout} />
-          ) : activeRepo ? (
-            <RepoDetail
-              key={activeRepo.id}
-              repo={activeRepo}
-              theme={theme}
-              onBack={handleNavigateHome}
-              onAddCommit={handleAddCommit}
-              onCreateBranch={handleCreateBranch}
-              onMergeBranch={handleMergeBranch}
-              onDeleteRepo={handleDeleteRepo}
-            />
-          ) : (
-            <RepoList repos={repos} onSelectRepo={setActiveRepo} />
-          )}
-        </div>
+      <main className="ide-main">
+        {appError && (
+          <div className="banner-error">
+            <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <AlertCircle size={14} />
+              {appError}
+            </span>
+          </div>
+        )}
+        {loadingRepos && repos.length === 0 ? (
+          <div style={{ padding: '48px', textAlign: 'center', color: 'var(--text-muted)' }}>
+            Loading workspace...
+          </div>
+        ) : isCreating ? (
+          <NewRepoForm onAddRepo={handleAddRepo} onCancel={handleNavigateHome} />
+        ) : isSettings ? (
+          <Settings
+            repoCount={repos.length}
+            onBack={handleNavigateHome}
+            onResetDemo={handleResetDemo}
+            onLogout={logout}
+          />
+        ) : activeRepo ? (
+          <RepoDetail
+            key={activeRepo.id}
+            repo={activeRepo}
+            theme={theme}
+            onBack={handleNavigateHome}
+            onAddCommit={handleAddCommit}
+            onCreateBranch={handleCreateBranch}
+            onMergeBranch={handleMergeBranch}
+            onDeleteRepo={handleDeleteRepo}
+          />
+        ) : (
+          <RepoList
+            repos={repos}
+            user={user}
+            onSelectRepo={setActiveRepo}
+            onCreateClick={handleOpenCreate}
+          />
+        )}
       </main>
     </div>
   );

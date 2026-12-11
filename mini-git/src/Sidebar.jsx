@@ -1,8 +1,6 @@
-import { GitBranch, FolderGit2, Settings, Plus, LogOut, Sun, Moon } from 'lucide-react';
+import { FolderGit2, FolderPlus, Settings, LogOut, Sun, Moon, GitBranch } from 'lucide-react';
 
 export default function Sidebar({
-  user,
-  repoCount,
   activeView,
   theme,
   onToggleTheme,
@@ -11,141 +9,70 @@ export default function Sidebar({
   onSettingsClick,
   onLogout,
 }) {
-  const initial = (user?.username || 'U')[0].toUpperCase();
-  const isDemo = user?.username === 'demo';
-
   return (
-    <aside className="sidebar">
-      <div className="sidebar-header">
-        <div className="brand-mark">
-          <div className="brand-icon">
-            <GitBranch size={17} />
-          </div>
-          <div>
-            <div style={{ fontSize: '16px', fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.1 }}>
-              Mini-Git
-            </div>
-            <div style={{ fontSize: '10.5px', color: 'var(--sidebar-muted)', letterSpacing: '0.04em' }}>
-              EDGE VCS
-            </div>
-          </div>
-        </div>
+    <aside className="activity-rail" aria-label="Workspace navigation">
+      <div className="rail-group">
+        <button
+          type="button"
+          onClick={onNavigateHome}
+          className="rail-btn"
+          style={{ color: 'var(--accent-primary)', marginBottom: '6px' }}
+          title="Mini-Git Workspace"
+          aria-label="Mini-Git Home"
+        >
+          <GitBranch size={19} />
+        </button>
 
         <button
           type="button"
-          onClick={onToggleTheme}
-          title={theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}
-          aria-label="Toggle theme"
-          style={{
-            background: 'var(--sidebar-surface)',
-            border: '1px solid var(--sidebar-border)',
-            color: 'var(--sidebar-text)',
-            borderRadius: '8px',
-            padding: '6px',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          onClick={onNavigateHome}
+          className={`rail-btn ${activeView === 'repos' ? 'active' : ''}`}
+          title="Repositories"
+          aria-label="Repositories"
         >
-          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          <FolderGit2 size={18} />
         </button>
-      </div>
 
-      <div className="sidebar-nav">
         <button
+          type="button"
           onClick={onCreateClick}
-          className="btn btn-primary"
-          style={{ width: '100%', marginBottom: '14px', padding: '9px 14px', fontWeight: 600 }}
+          className={`rail-btn ${activeView === 'create' ? 'active' : ''}`}
+          title="New Repository"
+          aria-label="New Repository"
         >
-          <Plus size={16} />
-          New Repository
+          <FolderPlus size={18} />
         </button>
 
-        <ul>
-          <li
-            className={`sidebar-item ${activeView === 'repos' ? 'active' : ''}`}
-            onClick={onNavigateHome}
-          >
-            <span style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-              <FolderGit2 size={16} />
-              Repositories
-            </span>
-            <span
-              style={{
-                fontSize: '11px',
-                padding: '1px 7px',
-                borderRadius: '999px',
-                background: 'var(--sidebar-surface)',
-                color: 'var(--sidebar-text)',
-              }}
-            >
-              {repoCount}
-            </span>
-          </li>
-          <li
-            className={`sidebar-item ${activeView === 'settings' ? 'active' : ''}`}
-            onClick={onSettingsClick}
-          >
-            <span style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-              <Settings size={16} />
-              Settings
-            </span>
-          </li>
-        </ul>
+        <button
+          type="button"
+          onClick={onSettingsClick}
+          className={`rail-btn ${activeView === 'settings' ? 'active' : ''}`}
+          title="Settings"
+          aria-label="Settings"
+        >
+          <Settings size={18} />
+        </button>
       </div>
 
-      <div className="sidebar-footer">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            padding: '8px 10px',
-            borderRadius: '9px',
-            background: 'var(--sidebar-surface)',
-            border: '1px solid var(--sidebar-border)',
-          }}
+      <div className="rail-group">
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="rail-btn"
+          title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          aria-label="Toggle theme"
         >
-          <div
-            style={{
-              width: '30px',
-              height: '30px',
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, #3b82f6, #10b981)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '13px',
-              fontWeight: 700,
-              color: '#fff',
-              flexShrink: 0,
-            }}
-          >
-            {initial}
-          </div>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              @{user?.username || 'user'}
-            </div>
-            <div style={{ fontSize: '11px', color: isDemo ? '#38bdf8' : 'var(--sidebar-muted)' }}>
-              {isDemo ? 'Demo Workspace' : 'Standard Account'}
-            </div>
-          </div>
-        </div>
+          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
 
         <button
+          type="button"
           onClick={onLogout}
-          className="btn"
-          style={{
-            width: '100%',
-            backgroundColor: 'transparent',
-            border: '1px solid var(--sidebar-border)',
-            color: 'var(--sidebar-muted)',
-          }}
+          className="rail-btn"
+          title="Sign Out"
+          aria-label="Sign Out"
         >
-          <LogOut size={14} />
-          Sign Out
+          <LogOut size={17} />
         </button>
       </div>
     </aside>

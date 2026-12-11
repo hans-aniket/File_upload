@@ -6,7 +6,6 @@ import {
   ChevronRight,
   RotateCcw,
   X,
-  History,
   AlertCircle,
 } from 'lucide-react';
 import { AuthContext } from './AuthContext';
@@ -115,47 +114,32 @@ export default function FileEvolution({ repoId, filename, onClose, onRestoreVers
   };
 
   if (loading) {
-    return (
-      <div className="gh-card" style={{ padding: '24px', marginBottom: '24px', color: 'var(--text-muted)' }}>
-        Loading evolution history for <strong>{filename}</strong>...
-      </div>
-    );
+    return <div style={{ padding: '20px', color: 'var(--text-muted)' }}>Loading evolution history for <code>{filename}</code>...</div>;
   }
 
   if (error) {
     return (
-      <div className="gh-card" style={{ padding: '20px', marginBottom: '24px' }}>
-        <div className="alert-error">
-          <AlertCircle size={15} />
-          <span>{error}</span>
+      <div style={{ padding: '14px' }}>
+        <div className="banner-error" style={{ borderRadius: '5px', border: '1px solid var(--danger-border)' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <AlertCircle size={14} />
+            {error}
+          </span>
         </div>
-        <button type="button" onClick={onClose} className="btn btn-outline btn-sm">
-          <X size={13} />
-          Close
-        </button>
       </div>
     );
   }
 
   if (history?.binary) {
     return (
-      <div className="gh-card" style={{ padding: '20px', marginBottom: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-          <span className="text-muted">
-            Line evolution &amp; churn heatmap is only available for text files (<strong>{filename}</strong> is binary).
-          </span>
-          <button type="button" onClick={onClose} className="btn btn-outline btn-sm">
-            <X size={13} />
-            Close
-          </button>
-        </div>
+      <div style={{ padding: '20px', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span>Line evolution is only available for text files (<code>{filename}</code> is binary).</span>
+        <button type="button" onClick={onClose} className="btn">Close</button>
       </div>
     );
   }
 
-  if (!currentSnap) {
-    return null;
-  }
+  if (!currentSnap) return null;
 
   const { version, displayRows, stats } = currentSnap;
   const showHeat = highlightMode === 'both' || highlightMode === 'heatmap';
@@ -163,185 +147,136 @@ export default function FileEvolution({ repoId, filename, onClose, onRestoreVers
   const rowsToRender = showDiff ? displayRows : displayRows.filter((r) => r.kind !== 'removed');
 
   return (
-    <div className="gh-card fade-in" style={{ marginBottom: '24px', borderColor: 'var(--accent-primary)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+      {/* Scrubber Control Bar */}
       <div
-        className="gh-card-header"
-        style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}
+        style={{
+          padding: '8px 12px',
+          borderBottom: '1px solid var(--border-hairline)',
+          backgroundColor: 'var(--bg-pane)',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '8px',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
       >
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-          <History size={16} color="var(--accent-primary)" />
-          <strong style={{ fontSize: '15px' }}>Evolution &amp; Churn Heatmap:</strong>
-          <code
-            className="mono"
-            style={{
-              fontSize: '12.5px',
-              background: 'var(--accent-soft)',
-              color: 'var(--accent-primary)',
-              padding: '2px 8px',
-              borderRadius: '6px',
-            }}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <button
+            type="button"
+            onClick={() => { setIsPlaying(false); setTickIndex((i) => Math.max(0, i - 1)); }}
+            disabled={safeIndex === 0}
+            className="btn"
           >
-            {filename}
-          </code>
-          <span className="badge mono">{highlighted.language}</span>
+            <ChevronLeft size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={handleTogglePlay}
+            disabled={displayedSnapshots.length <= 1}
+            className="btn btn-primary"
+          >
+            {isPlaying ? <Pause size={12} /> : <Play size={12} />}
+            {isPlaying ? 'Pause' : 'Play'}
+          </button>
+          <button
+            type="button"
+            onClick={() => { setIsPlaying(false); setTickIndex((i) => Math.min(displayedSnapshots.length - 1, i + 1)); }}
+            disabled={safeIndex >= displayedSnapshots.length - 1}
+            className="btn"
+          >
+            <ChevronRight size={13} />
+          </button>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+
+        <div style={{ flex: '1 1 160px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, displayedSnapshots.length - 1)}
+            value={safeIndex}
+            onChange={(e) => { setIsPlaying(false); setTickIndex(Number(e.target.value)); }}
+            style={{ width: '100%', cursor: 'pointer', accentColor: 'var(--accent-primary)' }}
+            aria-label="Commit timeline scrubber"
+          />
+          <span className="mono" style={{ fontSize: '11px', whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
+            {safeIndex + 1}/{displayedSnapshots.length}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={() => {
+              const nextChangedOnly = !changedOnly;
+              const nextList = nextChangedOnly
+                ? allSnapshots.filter((s) => s.version.changed)
+                : allSnapshots;
+              const len = nextList.length > 0 ? nextList.length : allSnapshots.length;
+              setChangedOnly(nextChangedOnly);
+              setTickIndex(Math.max(0, len - 1));
+              setIsPlaying(false);
+            }}
+            className="btn"
+          >
+            {changedOnly ? 'Changed Only' : 'All Commits'}
+          </button>
+          <select
+            value={highlightMode}
+            onChange={(e) => setHighlightMode(e.target.value)}
+            className="select"
+            aria-label="Highlight mode"
+          >
+            <option value="both">Heatmap + Diff</option>
+            <option value="heatmap">Heatmap Only</option>
+            <option value="diff">Diff Only</option>
+          </select>
           <button
             type="button"
             onClick={() => onRestoreVersion(filename, version.content || '', version.commit_id)}
-            className="btn btn-primary btn-sm"
+            className="btn"
+            title="Load this version into the editor"
           >
-            <RotateCcw size={13} />
-            Restore This Version to Editor
+            <RotateCcw size={12} />
+            Restore
           </button>
-          <button type="button" onClick={onClose} className="btn btn-outline btn-sm">
+          <button type="button" onClick={onClose} className="btn btn-ghost" title="Back to file view">
             <X size={13} />
-            Close
           </button>
         </div>
       </div>
 
-      <div className="gh-card-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        {/* Scrubber & Playback Controls */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '10px',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: 'var(--bg-subtle)',
-            padding: '12px',
-            borderRadius: '10px',
-            border: '1px solid var(--border-default)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <button
-              type="button"
-              onClick={() => {
-                setIsPlaying(false);
-                setTickIndex((i) => Math.max(0, i - 1));
-              }}
-              disabled={safeIndex === 0}
-              className="btn btn-outline btn-sm"
-            >
-              <ChevronLeft size={14} />
-              Prev
-            </button>
-            <button
-              type="button"
-              onClick={handleTogglePlay}
-              disabled={displayedSnapshots.length <= 1}
-              className="btn btn-primary btn-sm"
-            >
-              {isPlaying ? <Pause size={13} /> : <Play size={13} />}
-              {isPlaying ? 'Pause' : 'Play'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsPlaying(false);
-                setTickIndex((i) => Math.min(displayedSnapshots.length - 1, i + 1));
-              }}
-              disabled={safeIndex >= displayedSnapshots.length - 1}
-              className="btn btn-outline btn-sm"
-            >
-              Next
-              <ChevronRight size={14} />
-            </button>
-          </div>
-
-          <div style={{ flex: '1 1 220px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0, displayedSnapshots.length - 1)}
-              value={safeIndex}
-              onChange={(e) => {
-                setIsPlaying(false);
-                setTickIndex(Number(e.target.value));
-              }}
-              style={{ width: '100%', cursor: 'pointer', accentColor: 'var(--accent-primary)' }}
-              aria-label="Commit timeline scrubber"
-            />
-            <span className="text-small mono" style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
-              {safeIndex + 1} / {displayedSnapshots.length}
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={() => {
-                const nextChangedOnly = !changedOnly;
-                const nextList = nextChangedOnly
-                  ? allSnapshots.filter((s) => s.version.changed)
-                  : allSnapshots;
-                const len = nextList.length > 0 ? nextList.length : allSnapshots.length;
-                setChangedOnly(nextChangedOnly);
-                setTickIndex(Math.max(0, len - 1));
-                setIsPlaying(false);
-              }}
-              className="btn btn-outline btn-sm"
-            >
-              {changedOnly ? 'Changed Only' : 'All Commits'}
-            </button>
-            <select
-              value={highlightMode}
-              onChange={(e) => setHighlightMode(e.target.value)}
-              className="form-control"
-              style={{ width: 'auto', fontSize: '12px', padding: '4px 8px' }}
-              aria-label="Highlight mode"
-            >
-              <option value="both">Heatmap + Step Diff</option>
-              <option value="heatmap">Churn Heatmap Only</option>
-              <option value="diff">Step Diff Only</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Commit Ticks Strip */}
-        <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
+      {/* Commit Ticks + Stats Strip */}
+      <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-hairline)', backgroundColor: 'var(--bg-surface)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '6px', overflowX: 'auto' }}>
           {displayedSnapshots.map((snap, idx) => {
             const active = idx === safeIndex;
             return (
               <button
                 key={snap.version.commit_id}
                 type="button"
-                onClick={() => {
-                  setIsPlaying(false);
-                  setTickIndex(idx);
-                }}
+                onClick={() => { setIsPlaying(false); setTickIndex(idx); }}
                 style={{
                   flex: '0 0 auto',
                   textAlign: 'left',
-                  padding: '8px 11px',
-                  borderRadius: '8px',
-                  border: active ? '2px solid var(--accent-primary)' : '1px solid var(--border-default)',
-                  background: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  padding: '4px 8px',
+                  borderRadius: '4px',
+                  border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-hairline)',
+                  background: active ? 'var(--bg-active)' : 'var(--bg-pane)',
                   cursor: 'pointer',
-                  maxWidth: '220px',
+                  maxWidth: '190px',
                   fontFamily: 'inherit',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
-                  <span className="mono" style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-primary)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <span className="mono" style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--accent-primary)' }}>
                     #{snap.version.commit_id}
                   </span>
-                  <span className="branch-pill" style={{ fontSize: '10px', padding: '0 6px' }}>
+                  <span className="mono" style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
                     {snap.version.branch_name}
                   </span>
                 </div>
-                <div
-                  style={{
-                    fontSize: '12px',
-                    color: 'var(--text-primary)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}
-                >
+                <div style={{ fontSize: '11.5px', color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {snap.version.message}
                 </div>
               </button>
@@ -349,191 +284,153 @@ export default function FileEvolution({ repoId, filename, onClose, onRestoreVers
           })}
         </div>
 
-        {/* Active Snapshot Metadata + Stats */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontSize: '13px' }}>
-            <span className="branch-pill" style={{ marginRight: '8px' }}>{version.branch_name}</span>
-            <strong>{version.message}</strong>
-            <span className="text-muted" style={{ marginLeft: '8px', fontSize: '12px' }}>
-              ({new Date(version.created_at).toLocaleString()})
-            </span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+            <span className="branch-pill">{version.branch_name}</span>
+            <strong style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{version.message}</strong>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-            <span className="badge" style={{ color: 'var(--diff-add-fg)', borderColor: 'var(--success-border)', background: 'var(--success-bg)' }}>
-              +{stats.addedCount} added
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+            <span className="pill mono" style={{ color: 'var(--diff-add-fg)', borderColor: 'var(--success-border)', background: 'var(--success-bg)' }}>
+              +{stats.addedCount}
             </span>
-            <span className="badge" style={{ color: 'var(--diff-mod-fg)', borderColor: 'var(--warn-border)', background: 'var(--warn-bg)' }}>
-              ~{stats.modifiedCount} modified
+            <span className="pill mono" style={{ color: 'var(--diff-mod-fg)', borderColor: 'var(--warn-border)', background: 'var(--warn-bg)' }}>
+              ~{stats.modifiedCount}
             </span>
-            <span className="badge" style={{ color: 'var(--diff-del-fg)', borderColor: 'var(--danger-border)', background: 'var(--danger-bg)' }}>
-              -{stats.removedCount} removed
+            <span className="pill mono" style={{ color: 'var(--diff-del-fg)', borderColor: 'var(--danger-border)', background: 'var(--danger-bg)' }}>
+              -{stats.removedCount}
             </span>
-            <span className="badge">{stats.survivalPct}% survived</span>
-            <span className="badge" style={{ color: stats.hotspotCount > 0 ? 'var(--diff-del-fg)' : undefined }}>
-              {stats.hotspotCount} hotspot line{stats.hotspotCount === 1 ? '' : 's'}
+            <span className="pill mono">{stats.survivalPct}% survived</span>
+            <span className="pill mono" style={{ color: stats.hotspotCount > 0 ? 'var(--diff-del-fg)' : undefined }}>
+              {stats.hotspotCount} hotspot{stats.hotspotCount === 1 ? '' : 's'}
             </span>
           </div>
         </div>
+      </div>
 
-        {/* Legend */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '11.5px', color: 'var(--text-muted)', alignItems: 'center' }}>
-          <span><strong>Churn Heatmap:</strong></span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--heat-1-bg)', border: '1px solid var(--heat-1-border)', display: 'inline-block' }} />
-            1× (stable)
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--heat-2-bg)', border: '1px solid var(--heat-2-border)', display: 'inline-block' }} />
-            2× (edited)
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--heat-3-bg)', border: '1px solid var(--heat-3-border)', display: 'inline-block' }} />
-            3+× (hotspot)
-          </span>
-          <span style={{ marginLeft: '6px' }}><strong>Diff:</strong></span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--diff-add-bg)', border: '1px solid var(--diff-add-fg)', display: 'inline-block' }} />
-            + added
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--diff-mod-bg)', border: '1px solid var(--diff-mod-fg)', display: 'inline-block' }} />
-            ~ modified
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: 'var(--diff-del-bg)', border: '1px solid var(--diff-del-fg)', display: 'inline-block' }} />
-            - removed
-          </span>
-        </div>
+      {/* Full-Height Scrollable Code / Diff / Churn Table */}
+      <div className="pane-scroll" style={{ backgroundColor: 'var(--bg-code)' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'var(--font-mono)', fontSize: '12.5px', lineHeight: '1.55' }}>
+          <tbody>
+            {rowsToRender.map((row, idx) => {
+              const isRemoved = row.kind === 'removed';
+              const heat = getChurnStyle(row.churn);
 
-        {/* Code Table */}
-        <div style={{ border: '1px solid var(--border-default)', borderRadius: '8px', overflowX: 'auto', background: 'var(--bg-code)' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'var(--font-mono)', fontSize: '13px', lineHeight: '1.55' }}>
-            <tbody>
-              {rowsToRender.map((row, idx) => {
-                const isRemoved = row.kind === 'removed';
-                const heat = getChurnStyle(row.churn);
+              let rowBg = 'var(--bg-code)';
+              let gutterBg = 'var(--bg-pane)';
+              let diffMark = '';
+              let diffMarkColor = 'var(--text-muted)';
 
-                let rowBg = 'var(--bg-code)';
-                let gutterBg = 'var(--bg-subtle)';
-                let diffMark = '';
-                let diffMarkColor = 'var(--text-muted)';
-
-                if (showDiff) {
-                  if (isRemoved) {
-                    rowBg = 'var(--diff-del-bg)';
-                    gutterBg = 'var(--diff-del-gutter)';
-                    diffMark = '-';
-                    diffMarkColor = 'var(--diff-del-fg)';
-                  } else if (row.status === 'added') {
-                    rowBg = 'var(--diff-add-bg)';
-                    gutterBg = 'var(--diff-add-gutter)';
-                    diffMark = '+';
-                    diffMarkColor = 'var(--diff-add-fg)';
-                  } else if (row.status === 'modified') {
-                    rowBg = 'var(--diff-mod-bg)';
-                    gutterBg = 'var(--diff-mod-gutter)';
-                    diffMark = '~';
-                    diffMarkColor = 'var(--diff-mod-fg)';
-                  }
+              if (showDiff) {
+                if (isRemoved) {
+                  rowBg = 'var(--diff-del-bg)';
+                  gutterBg = 'var(--diff-del-gutter)';
+                  diffMark = '-';
+                  diffMarkColor = 'var(--diff-del-fg)';
+                } else if (row.status === 'added') {
+                  rowBg = 'var(--diff-add-bg)';
+                  gutterBg = 'var(--diff-add-gutter)';
+                  diffMark = '+';
+                  diffMarkColor = 'var(--diff-add-fg)';
+                } else if (row.status === 'modified') {
+                  rowBg = 'var(--diff-mod-bg)';
+                  gutterBg = 'var(--diff-mod-gutter)';
+                  diffMark = '~';
+                  diffMarkColor = 'var(--diff-mod-fg)';
                 }
+              }
 
-                const lineHtml = isRemoved
-                  ? (row.oldLineNumber ? baseHighlighted.lines[row.oldLineNumber - 1] : '') ?? ''
-                  : (row.lineNumber ? highlighted.lines[row.lineNumber - 1] : '') ?? '';
+              const lineHtml = isRemoved
+                ? (row.oldLineNumber ? baseHighlighted.lines[row.oldLineNumber - 1] : '') ?? ''
+                : (row.lineNumber ? highlighted.lines[row.lineNumber - 1] : '') ?? '';
 
-                const rowTitle = isRemoved
-                  ? `Removed in commit #${version.commit_id} (was line ${row.oldLineNumber} • born in #${row.bornCommitId})`
-                  : `Touched ${row.churn}× • Born in commit #${row.bornCommitId} • Last touched in #${row.lastTouchCommitId}`;
+              const rowTitle = isRemoved
+                ? `Removed in commit #${version.commit_id} (was line ${row.oldLineNumber} • born in #${row.bornCommitId})`
+                : `Touched ${row.churn}× • Born in commit #${row.bornCommitId} • Last touched in #${row.lastTouchCommitId}`;
 
-                return (
-                  <tr
-                    key={`${row.kind}-${row.lineNumber ?? 'del'}-${row.oldLineNumber ?? idx}-${idx}`}
-                    style={{ backgroundColor: rowBg }}
-                    title={rowTitle}
-                  >
-                    {showDiff && (
-                      <td
-                        style={{
-                          width: '36px',
-                          minWidth: '36px',
-                          textAlign: 'right',
-                          padding: '1px 6px',
-                          color: isRemoved ? 'var(--diff-del-fg)' : 'var(--text-muted)',
-                          userSelect: 'none',
-                          borderRight: '1px solid var(--border-default)',
-                          backgroundColor: gutterBg,
-                        }}
-                      >
-                        {row.oldLineNumber ?? ''}
-                      </td>
-                    )}
+              return (
+                <tr
+                  key={`${row.kind}-${row.lineNumber ?? 'del'}-${row.oldLineNumber ?? idx}-${idx}`}
+                  style={{ backgroundColor: rowBg }}
+                  title={rowTitle}
+                >
+                  {showDiff && (
                     <td
                       style={{
-                        width: '38px',
-                        minWidth: '38px',
+                        width: '36px',
+                        minWidth: '36px',
                         textAlign: 'right',
-                        padding: '1px 6px',
-                        color: 'var(--text-muted)',
+                        padding: '0 6px',
+                        color: isRemoved ? 'var(--diff-del-fg)' : 'var(--text-muted)',
                         userSelect: 'none',
-                        borderRight: '1px solid var(--border-default)',
+                        borderRight: '1px solid var(--border-hairline)',
                         backgroundColor: gutterBg,
+                        fontSize: '11px',
                       }}
                     >
-                      {row.lineNumber ?? ''}
+                      {row.oldLineNumber ?? ''}
                     </td>
-                    {showHeat && (
-                      <td
-                        style={{
-                          width: '44px',
-                          minWidth: '44px',
-                          textAlign: 'center',
-                          padding: '1px 6px',
-                          fontSize: '11px',
-                          fontWeight: row.churn >= 2 ? 700 : 500,
-                          color: isRemoved ? 'var(--diff-del-fg)' : heat.fg,
-                          backgroundColor: isRemoved ? 'var(--diff-del-gutter)' : heat.bg,
-                          borderRight: `2px solid ${isRemoved ? 'var(--diff-del-fg)' : heat.border}`,
-                          userSelect: 'none',
-                        }}
-                      >
-                        {isRemoved ? 'del' : `${row.churn}×`}
-                      </td>
-                    )}
-                    {showDiff && (
-                      <td
-                        style={{
-                          width: '22px',
-                          minWidth: '22px',
-                          textAlign: 'center',
-                          padding: '1px 2px',
-                          fontWeight: 700,
-                          color: diffMarkColor,
-                          backgroundColor: gutterBg,
-                          userSelect: 'none',
-                        }}
-                      >
-                        {diffMark}
-                      </td>
-                    )}
+                  )}
+                  <td
+                    style={{
+                      width: '38px',
+                      minWidth: '38px',
+                      textAlign: 'right',
+                      padding: '0 6px',
+                      color: 'var(--text-muted)',
+                      userSelect: 'none',
+                      borderRight: '1px solid var(--border-hairline)',
+                      backgroundColor: gutterBg,
+                      fontSize: '11px',
+                    }}
+                  >
+                    {row.lineNumber ?? ''}
+                  </td>
+                  {showHeat && (
                     <td
                       style={{
-                        padding: '1px 12px',
-                        whiteSpace: 'pre',
-                        opacity: isRemoved ? 0.92 : 1,
+                        width: '40px',
+                        minWidth: '40px',
+                        textAlign: 'center',
+                        padding: '0 5px',
+                        fontSize: '10.5px',
+                        fontWeight: row.churn >= 2 ? 700 : 500,
+                        color: isRemoved ? 'var(--diff-del-fg)' : heat.fg,
+                        backgroundColor: isRemoved ? 'var(--diff-del-gutter)' : heat.bg,
+                        borderRight: `2px solid ${isRemoved ? 'var(--diff-del-fg)' : heat.border}`,
+                        userSelect: 'none',
                       }}
                     >
-                      <span
-                        className="hljs"
-                        style={{ background: 'transparent', padding: 0 }}
-                        dangerouslySetInnerHTML={{ __html: lineHtml || '&nbsp;' }}
-                      />
+                      {isRemoved ? 'del' : `${row.churn}×`}
                     </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                  )}
+                  {showDiff && (
+                    <td
+                      style={{
+                        width: '20px',
+                        minWidth: '20px',
+                        textAlign: 'center',
+                        padding: '0 2px',
+                        fontWeight: 700,
+                        color: diffMarkColor,
+                        backgroundColor: gutterBg,
+                        userSelect: 'none',
+                      }}
+                    >
+                      {diffMark}
+                    </td>
+                  )}
+                  <td style={{ padding: '0 12px', whiteSpace: 'pre', opacity: isRemoved ? 0.92 : 1 }}>
+                    <span
+                      className="hljs"
+                      style={{ background: 'transparent', padding: 0 }}
+                      dangerouslySetInnerHTML={{ __html: lineHtml || '&nbsp;' }}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );
