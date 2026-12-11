@@ -61,7 +61,7 @@ export default function Settings({ repoCount, onBack, onResetDemo, onLogout }) {
                 Restore <code>mini-git-engine</code> and <code>cloud-notes-api</code> with default branches and commit history.
               </div>
               {status && (
-                <div className={status.type === 'error' ? 'banner-error' : 'banner-success'} style={{ marginBottom: '10px', borderRadius: '6px', border: '1px solid currentColor' }}>
+                <div className={status.type === 'error' ? 'banner-error' : 'banner-success'} style={{ marginBottom: '10px', borderRadius: '2px', border: '1px solid currentColor' }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     {status.type === 'error' ? <AlertCircle size={14} /> : <CheckCircle2 size={14} />}
                     {status.text}

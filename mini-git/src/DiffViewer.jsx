@@ -80,7 +80,7 @@ export default function DiffViewer({ commitA, commitB }) {
         )}
 
         {diffData.added.length > 0 && (
-          <div style={{ border: '1px solid var(--border-hairline)', borderRadius: '5px', padding: '10px 12px', background: 'var(--bg-surface)' }}>
+          <div style={{ border: '1px solid var(--border-grid)', borderRadius: '2px', padding: '10px 12px', background: 'var(--bg-surface)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--diff-add-fg)', fontWeight: 600, fontSize: '12px', marginBottom: '4px' }}>
               <FilePlus2 size={14} />
               Added Files
@@ -92,7 +92,7 @@ export default function DiffViewer({ commitA, commitB }) {
         )}
 
         {diffData.removed.length > 0 && (
-          <div style={{ border: '1px solid var(--border-hairline)', borderRadius: '5px', padding: '10px 12px', background: 'var(--bg-surface)' }}>
+          <div style={{ border: '1px solid var(--border-grid)', borderRadius: '2px', padding: '10px 12px', background: 'var(--bg-surface)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--diff-del-fg)', fontWeight: 600, fontSize: '12px', marginBottom: '4px' }}>
               <FileMinus2 size={14} />
               Removed Files
@@ -104,7 +104,7 @@ export default function DiffViewer({ commitA, commitB }) {
         )}
 
         {diffData.modified.map((file) => (
-          <div key={file.filename} style={{ border: '1px solid var(--border-hairline)', borderRadius: '5px', overflow: 'hidden', background: 'var(--bg-surface)' }}>
+          <div key={file.filename} style={{ border: '1px solid var(--border-grid)', borderRadius: '2px', overflow: 'hidden', background: 'var(--bg-surface)' }}>
             <div style={{ padding: '6px 12px', background: 'var(--bg-pane)', borderBottom: '1px solid var(--border-hairline)', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <FileDiff size={13} color="var(--accent-primary)" />
               <strong className="mono" style={{ fontSize: '12.5px' }}>{file.filename}</strong>
@@ -132,7 +132,7 @@ export default function DiffViewer({ commitA, commitB }) {
         ))}
 
         {diffData.unchanged.length > 0 && (
-          <div style={{ border: '1px solid var(--border-hairline)', borderRadius: '5px', padding: '10px 12px', background: 'var(--bg-surface)' }}>
+          <div style={{ border: '1px solid var(--border-grid)', borderRadius: '2px', padding: '10px 12px', background: 'var(--bg-surface)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontWeight: 600, fontSize: '12px', marginBottom: '4px' }}>
               <FileCheck2 size={14} />
               Unchanged Files

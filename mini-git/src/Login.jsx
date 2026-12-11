@@ -50,11 +50,17 @@ export default function Login({ onSwitchToSignup, theme, onToggleTheme }) {
       <div className="launcher-box">
         <div className="launcher-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M8 2L14 13H2L8 2Z" fill="currentColor" />
-            </svg>
-            <span className="mono" style={{ fontWeight: 700, fontSize: '13px' }}>
-              mini-git
+            <span
+              style={{
+                width: '12px',
+                height: '12px',
+                backgroundColor: 'var(--signal)',
+                border: '1px solid var(--border-grid)',
+                display: 'inline-block',
+              }}
+            />
+            <span className="mono" style={{ fontWeight: 700, fontSize: '12.5px', letterSpacing: '0.08em' }}>
+              MINI-GIT // SYS.AUTH
             </span>
           </div>
           <button
@@ -97,7 +103,7 @@ export default function Login({ onSwitchToSignup, theme, onToggleTheme }) {
           </div>
 
           {error && (
-            <div className="banner-error" style={{ borderRadius: '6px', marginBottom: '12px', border: '1px solid var(--danger-border)' }}>
+            <div className="banner-error" style={{ borderRadius: '2px', marginBottom: '12px', border: '1px solid var(--danger-fg)' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <AlertCircle size={14} />
                 {error}

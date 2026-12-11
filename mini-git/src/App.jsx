@@ -38,11 +38,11 @@ export default function App() {
 
   const loadingRepos = Boolean(token) && loadedToken !== token;
 
-  const [theme, setTheme] = useState(() => localStorage.getItem('minigit-theme') || 'dark');
+  const [theme, setTheme] = useState(() => localStorage.getItem('minigit-swiss-theme') || 'light');
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('minigit-theme', theme);
+    localStorage.setItem('minigit-swiss-theme', theme);
   }, [theme]);
 
   // Global Cmd+K / Ctrl+K shortcut for the Command Palette

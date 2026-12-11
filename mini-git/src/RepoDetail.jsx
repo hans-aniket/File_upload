@@ -1017,7 +1017,7 @@ export default function RepoDetail({
                                     justifyContent: 'space-between',
                                     gap: '6px',
                                     padding: '4px 6px',
-                                    borderRadius: '4px',
+                                    borderRadius: '2px',
                                     backgroundColor: 'var(--bg-code)',
                                     border: '1px solid var(--border-hairline)',
                                     fontSize: '11.5px',

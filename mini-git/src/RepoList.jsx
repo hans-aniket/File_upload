@@ -38,19 +38,22 @@ export default function RepoList({ repos, onSelectRepo, onCreateClick }) {
   return (
     <div className="pane-scroll">
       <div className="geist-container">
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '20px', paddingBottom: '14px', borderBottom: '1px solid var(--border-grid)' }}>
           <div>
-            <h1 style={{ margin: '0 0 4px 0', fontSize: '22px', fontWeight: 600, letterSpacing: '-0.025em' }}>
+            <div className="mono" style={{ fontSize: '10.5px', letterSpacing: '0.08em', color: 'var(--signal)', fontWeight: 600, marginBottom: '4px' }}>
+              SPEC // WORKSPACE INDEX
+            </div>
+            <h1 style={{ margin: '0 0 4px 0', fontSize: '22px', fontWeight: 700, letterSpacing: '-0.025em' }}>
               Repositories
             </h1>
-            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
-              {filteredRepos.length} of {repos.length} repositories • Press <span className="kbd">⌘K</span> for quick navigation
+            <div className="mono" style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+              {filteredRepos.length}/{repos.length} ENTRIES • PRESS <span className="kbd">⌘K</span> TO NAVIGATE
             </div>
           </div>
 
           <button type="button" onClick={onCreateClick} className="btn btn-primary btn-lg">
             <Plus size={14} />
-            New Repository
+            NEW REPOSITORY
           </button>
         </div>
 
@@ -89,6 +92,7 @@ export default function RepoList({ repos, onSelectRepo, onCreateClick }) {
         <div className="geist-list">
           {filteredRepos.length > 0 && (
             <div className="geist-list-header">
+              <span>#</span>
               <span>Repository</span>
               <span>Latest Commit</span>
               <span>Language</span>
@@ -112,17 +116,21 @@ export default function RepoList({ repos, onSelectRepo, onCreateClick }) {
               No repositories match &quot;{search}&quot;.
             </div>
           ) : (
-            filteredRepos.map((repo) => {
+            filteredRepos.map((repo, idx) => {
               const latestCommit = repo.commits?.[0];
-              const langColor = LANG_COLORS[repo.language] || '#71717a';
+              const langColor = LANG_COLORS[repo.language] || '#6c665b';
               return (
                 <div
                   key={repo.id}
                   className="geist-list-row"
                   onClick={() => onSelectRepo(repo)}
                 >
+                  <div className="mono" style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                    {String(idx + 1).padStart(2, '0')}
+                  </div>
+
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-primary)', marginBottom: '2px' }}>
+                    <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text-primary)', marginBottom: '2px' }}>
                       {repo.name}
                     </div>
                     <div style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -146,8 +154,8 @@ export default function RepoList({ repos, onSelectRepo, onCreateClick }) {
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: langColor }} />
+                  <div className="mono" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '0px', backgroundColor: langColor, border: '1px solid var(--border-grid)' }} />
                     {repo.language || '—'}
                   </div>
 

@@ -19,15 +19,21 @@ export default function Sidebar({
           type="button"
           onClick={onNavigateHome}
           className="btn btn-ghost"
-          style={{ padding: '0 6px', fontWeight: 700, fontSize: '13.5px', color: 'var(--text-primary)' }}
+          style={{ padding: '0 6px', fontWeight: 700, fontSize: '12.5px', color: 'var(--text-primary)' }}
         >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 2L14 13H2L8 2Z" fill="currentColor" />
-          </svg>
-          <span className="mono">mini-git</span>
+          <span
+            style={{
+              width: '12px',
+              height: '12px',
+              backgroundColor: 'var(--signal)',
+              border: '1px solid var(--border-grid)',
+              display: 'inline-block',
+            }}
+          />
+          <span className="mono" style={{ letterSpacing: '0.06em' }}>MINI-GIT</span>
         </button>
 
-        <span style={{ color: 'var(--border-strong)' }}>/</span>
+        <span className="mono" style={{ color: 'var(--text-muted)' }}>//</span>
 
         <button
           type="button"
@@ -36,16 +42,16 @@ export default function Sidebar({
           style={{
             padding: '0 6px',
             color: !activeRepo && activeView === 'repos' ? 'var(--text-primary)' : 'var(--text-muted)',
-            fontWeight: !activeRepo && activeView === 'repos' ? 600 : 500,
+            fontWeight: !activeRepo && activeView === 'repos' ? 700 : 500,
           }}
         >
-          Repositories
+          REPOSITORIES
         </button>
 
         {activeRepo && (
           <>
-            <span style={{ color: 'var(--border-strong)' }}>/</span>
-            <span className="mono" style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '12.5px' }}>
+            <span className="mono" style={{ color: 'var(--text-muted)' }}>/</span>
+            <span className="mono" style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '12px' }}>
               {activeRepo.name}
             </span>
           </>
@@ -53,15 +59,15 @@ export default function Sidebar({
 
         {activeView === 'create' && (
           <>
-            <span style={{ color: 'var(--border-strong)' }}>/</span>
-            <span style={{ fontWeight: 600, fontSize: '12.5px' }}>New</span>
+            <span className="mono" style={{ color: 'var(--text-muted)' }}>/</span>
+            <span className="mono" style={{ fontWeight: 700, fontSize: '12px' }}>NEW</span>
           </>
         )}
 
         {activeView === 'settings' && (
           <>
-            <span style={{ color: 'var(--border-strong)' }}>/</span>
-            <span style={{ fontWeight: 600, fontSize: '12.5px' }}>Settings</span>
+            <span className="mono" style={{ color: 'var(--text-muted)' }}>/</span>
+            <span className="mono" style={{ fontWeight: 700, fontSize: '12px' }}>SETTINGS</span>
           </>
         )}
       </div>

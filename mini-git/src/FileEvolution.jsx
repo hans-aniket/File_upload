@@ -120,7 +120,7 @@ export default function FileEvolution({ repoId, filename, onClose, onRestoreVers
   if (error) {
     return (
       <div style={{ padding: '14px' }}>
-        <div className="banner-error" style={{ borderRadius: '5px', border: '1px solid var(--danger-border)' }}>
+        <div className="banner-error" style={{ borderRadius: '2px', border: '1px solid var(--danger-fg)' }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <AlertCircle size={14} />
             {error}
@@ -260,8 +260,8 @@ export default function FileEvolution({ repoId, filename, onClose, onRestoreVers
                   flex: '0 0 auto',
                   textAlign: 'left',
                   padding: '4px 8px',
-                  borderRadius: '4px',
-                  border: active ? '1px solid var(--accent-primary)' : '1px solid var(--border-hairline)',
+                  borderRadius: '2px',
+                  border: active ? '1px solid var(--signal)' : '1px solid var(--border-hairline)',
                   background: active ? 'var(--bg-active)' : 'var(--bg-pane)',
                   cursor: 'pointer',
                   maxWidth: '190px',

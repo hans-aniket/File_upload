@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
-import { ReactFlow, Background, Controls } from '@xyflow/react';
+import { ReactFlow, Background, BackgroundVariant, Controls } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
-const BRANCH_COLORS = ['#58a6ff', '#bc8cff', '#3fb950', '#d29922', '#f85149'];
+const BRANCH_COLORS = ['#ff4500', '#2563eb', '#136f32', '#92400e', '#b91c1c'];
 
-export default function CommitGraph({ commits, theme = 'dark' }) {
+export default function CommitGraph({ commits, theme = 'light' }) {
   const { nodes, edges } = useMemo(() => {
     if (!commits || commits.length === 0) return { nodes: [], edges: [] };
 
@@ -36,11 +36,11 @@ export default function CommitGraph({ commits, theme = 'dark' }) {
                 <span style={{ fontSize: '10px', fontWeight: 700, color, fontFamily: 'var(--font-mono)' }}>
                   {branch}
                 </span>
-                <span style={{ fontSize: '10px', color: '#71717a', fontFamily: 'var(--font-mono)' }}>
+                <span style={{ fontSize: '10px', color: isDark ? '#8e887b' : '#6c665b', fontFamily: 'var(--font-mono)' }}>
                   #{commit.id}
                 </span>
               </div>
-              <div style={{ fontWeight: 500, color: isDark ? '#ededed' : '#09090b', lineHeight: 1.3 }}>
+              <div style={{ fontWeight: 500, color: isDark ? '#f3efe6' : '#141311', lineHeight: 1.3 }}>
                 {commit.message.substring(0, 32)}
                 {commit.message.length > 32 ? '...' : ''}
               </div>
@@ -50,10 +50,10 @@ export default function CommitGraph({ commits, theme = 'dark' }) {
         position: { x: 24 + laneIdx * 215, y: 16 + index * 96 },
         type: 'default',
         style: {
-          background: isDark ? '#0a0a0a' : '#ffffff',
-          border: `1px solid ${isDark ? '#262626' : '#e4e4e7'}`,
-          borderLeft: `3px solid ${color}`,
-          borderRadius: '6px',
+          background: isDark ? '#191815' : '#faf7f0',
+          border: `1px solid ${isDark ? '#4a463e' : '#1c1a17'}`,
+          borderLeft: `4px solid ${color}`,
+          borderRadius: '2px',
           width: 190,
           padding: '6px 8px',
         },
@@ -94,7 +94,7 @@ export default function CommitGraph({ commits, theme = 'dark' }) {
           label: 'merge',
           style: { stroke: mergeColor, strokeWidth: 1.8, strokeDasharray: '4 3' },
           labelStyle: { fontSize: 9.5, fill: mergeColor, fontWeight: 700 },
-          labelBgStyle: { fill: isDark ? '#050505' : '#ffffff', fillOpacity: 0.9 },
+          labelBgStyle: { fill: isDark ? '#161513' : '#f3efe6', fillOpacity: 0.95 },
           animated: true,
         });
       }
@@ -120,9 +120,9 @@ export default function CommitGraph({ commits, theme = 'dark' }) {
   }
 
   return (
-    <div style={{ width: '100%', height: '100%', minHeight: '340px', backgroundColor: 'var(--bg-code)' }}>
+    <div style={{ width: '100%', height: '100%', minHeight: '340px', backgroundColor: 'var(--bg-app)' }}>
       <ReactFlow nodes={nodes} edges={edges} colorMode={theme} fitView>
-        <Background gap={16} size={1} />
+        <Background variant={BackgroundVariant.Lines} gap={24} size={1} color={theme === 'dark' ? '#262420' : '#dfd8c8'} />
         <Controls />
       </ReactFlow>
     </div>
