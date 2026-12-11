@@ -1,4 +1,5 @@
 import { useState, useEffect, useContext } from 'react';
+import { FilePlus2, FileMinus2, FileDiff, FileCheck2, AlertCircle } from 'lucide-react';
 import { AuthContext } from './AuthContext';
 import { API_BASE } from './api';
 
@@ -29,22 +30,29 @@ export default function DiffViewer({ commitA, commitB }) {
     }
   }, [commitA, commitB, authFetch]);
 
-  if (loading) return <div>Comparing commits...</div>;
-  if (error) return <div className="alert-error">{error}</div>;
+  if (loading) return <div className="text-muted">Comparing commits...</div>;
+  if (error) {
+    return (
+      <div className="alert-error">
+        <AlertCircle size={15} />
+        <span>{error}</span>
+      </div>
+    );
+  }
   if (!diffData) return null;
 
   return (
-    <div style={{ padding: '16px', border: '1px solid var(--gh-border)', borderRadius: '6px', backgroundColor: '#f9fafb' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-        <h3 style={{ margin: 0, fontSize: '16px' }}>Comparison Results</h3>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
+        <h4 style={{ margin: 0, fontSize: '15px' }}>Comparison Summary</h4>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          <span className="badge" style={{ color: '#1a7f37', borderColor: '#1a7f37' }}>
+          <span className="badge" style={{ color: 'var(--diff-add-fg)', borderColor: 'var(--success-border)', background: 'var(--success-bg)' }}>
             +{diffData.added.length} added
           </span>
-          <span className="badge" style={{ color: '#0969da', borderColor: '#0969da' }}>
+          <span className="badge" style={{ color: 'var(--accent-primary)', borderColor: 'var(--accent-border)', background: 'var(--accent-soft)' }}>
             ~{diffData.modified.length} modified
           </span>
-          <span className="badge" style={{ color: '#cf222e', borderColor: '#cf222e' }}>
+          <span className="badge" style={{ color: 'var(--diff-del-fg)', borderColor: 'var(--danger-border)', background: 'var(--danger-bg)' }}>
             -{diffData.removed.length} removed
           </span>
           <span className="badge">
@@ -58,54 +66,97 @@ export default function DiffViewer({ commitA, commitB }) {
       )}
 
       {diffData.added.length > 0 && (
-        <div style={{ marginBottom: '15px' }}>
-          <h4 style={{ color: '#1a7f37', margin: '0 0 5px 0' }}>Added Files</h4>
-          <ul style={{ margin: 0, paddingLeft: '20px' }}>
-            {diffData.added.map((f) => <li key={f} style={{ color: '#1a7f37' }}>{f}</li>)}
+        <div className="gh-card" style={{ padding: '12px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--diff-add-fg)', fontWeight: 600, fontSize: '13.5px', marginBottom: '6px' }}>
+            <FilePlus2 size={15} />
+            Added Files
+          </div>
+          <ul className="mono" style={{ margin: 0, paddingLeft: '20px', fontSize: '13px', color: 'var(--diff-add-fg)' }}>
+            {diffData.added.map((f) => <li key={f}>{f}</li>)}
           </ul>
         </div>
       )}
 
       {diffData.removed.length > 0 && (
-        <div style={{ marginBottom: '15px' }}>
-          <h4 style={{ color: '#cf222e', margin: '0 0 5px 0' }}>Removed Files</h4>
-          <ul style={{ margin: 0, paddingLeft: '20px' }}>
-            {diffData.removed.map((f) => <li key={f} style={{ color: '#cf222e' }}>{f}</li>)}
+        <div className="gh-card" style={{ padding: '12px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--diff-del-fg)', fontWeight: 600, fontSize: '13.5px', marginBottom: '6px' }}>
+            <FileMinus2 size={15} />
+            Removed Files
+          </div>
+          <ul className="mono" style={{ margin: 0, paddingLeft: '20px', fontSize: '13px', color: 'var(--diff-del-fg)' }}>
+            {diffData.removed.map((f) => <li key={f}>{f}</li>)}
           </ul>
         </div>
       )}
 
       {diffData.unchanged.length > 0 && (
-        <div style={{ marginBottom: '15px' }}>
-          <h4 style={{ color: '#555', margin: '0 0 5px 0' }}>Unchanged Files</h4>
-          <ul style={{ margin: 0, paddingLeft: '20px' }}>
-            {diffData.unchanged.map((f) => <li key={f} style={{ color: '#555' }}>{f}</li>)}
+        <div className="gh-card" style={{ padding: '12px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)', fontWeight: 600, fontSize: '13.5px', marginBottom: '6px' }}>
+            <FileCheck2 size={15} />
+            Unchanged Files
+          </div>
+          <ul className="mono" style={{ margin: 0, paddingLeft: '20px', fontSize: '13px', color: 'var(--text-muted)' }}>
+            {diffData.unchanged.map((f) => <li key={f}>{f}</li>)}
           </ul>
         </div>
       )}
 
       {diffData.modified.length > 0 && (
-        <div>
-          <h4 style={{ color: '#0969da', margin: '0 0 10px 0' }}>Modified Files</h4>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent-primary)', fontWeight: 600, fontSize: '14px' }}>
+            <FileDiff size={16} />
+            Modified Files
+          </div>
           {diffData.modified.map((file) => (
-            <div key={file.filename} style={{ marginBottom: '20px' }}>
-              <strong>{file.filename}</strong>
-              <pre style={{ backgroundColor: '#161b22', padding: '12px', overflowX: 'auto', borderRadius: '6px', marginTop: '6px', fontSize: '13px', lineHeight: '1.5' }}>
+            <div key={file.filename} className="gh-card" style={{ overflow: 'hidden' }}>
+              <div className="gh-card-header" style={{ padding: '9px 14px' }}>
+                <strong className="mono" style={{ fontSize: '13px' }}>{file.filename}</strong>
+              </div>
+              <pre
+                style={{
+                  margin: 0,
+                  padding: '10px 0',
+                  overflowX: 'auto',
+                  fontSize: '13px',
+                  lineHeight: '1.55',
+                  backgroundColor: 'var(--bg-code)',
+                }}
+              >
                 <code>
                   {file.diff.map((line, index) => {
                     if (line === 'File changed') {
-                      return <div key={index} style={{ color: '#d4d4d4' }}><em>Binary file changed.</em></div>;
+                      return (
+                        <div key={index} style={{ padding: '2px 14px', color: 'var(--text-muted)' }}>
+                          <em>Binary file changed.</em>
+                        </div>
+                      );
                     }
                     if (line === '...') {
-                      return <div key={index} style={{ color: '#8b949e', backgroundColor: '#21262d', padding: '2px 6px' }}>@@ ... @@</div>;
+                      return (
+                        <div key={index} style={{ padding: '2px 14px', color: 'var(--text-muted)', backgroundColor: 'var(--bg-muted)' }}>
+                          @@ ... @@
+                        </div>
+                      );
                     }
                     if (line.startsWith('+')) {
-                      return <div key={index} style={{ backgroundColor: '#1b4721', color: '#aff5b4', padding: '0 6px' }}>{line}</div>;
+                      return (
+                        <div key={index} style={{ padding: '0 14px', backgroundColor: 'var(--diff-add-bg)', color: 'var(--diff-add-fg)' }}>
+                          {line}
+                        </div>
+                      );
                     }
                     if (line.startsWith('-')) {
-                      return <div key={index} style={{ backgroundColor: '#5c1a1b', color: '#ffdcd7', padding: '0 6px' }}>{line}</div>;
+                      return (
+                        <div key={index} style={{ padding: '0 14px', backgroundColor: 'var(--diff-del-bg)', color: 'var(--diff-del-fg)' }}>
+                          {line}
+                        </div>
+                      );
                     }
-                    return <div key={index} style={{ color: '#c9d1d9', padding: '0 6px' }}>{line}</div>;
+                    return (
+                      <div key={index} style={{ padding: '0 14px', color: 'var(--text-secondary)' }}>
+                        {line}
+                      </div>
+                    );
                   })}
                 </code>
               </pre>

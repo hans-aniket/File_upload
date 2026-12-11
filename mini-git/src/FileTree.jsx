@@ -1,4 +1,16 @@
 import { useState, useMemo } from 'react';
+import {
+  Folder,
+  FolderOpen,
+  FileCode2,
+  FileArchive,
+  History,
+  Edit3,
+  Download,
+  ChevronRight,
+  ChevronDown,
+  GitCommitHorizontal,
+} from 'lucide-react';
 import { buildFileTree, isBinaryFilename } from './fileUtils';
 import CodeBlock from './CodeBlock';
 
@@ -15,21 +27,21 @@ function TreeNode({ node, depth, collapsed, onToggleFolder, selectedFileId, onSe
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            padding: `7px 12px 7px ${12 + depth * 18}px`,
+            padding: `8px 14px 8px ${14 + depth * 18}px`,
             border: 'none',
-            borderBottom: '1px solid var(--gh-border)',
-            background: '#f6f8fa',
+            borderBottom: '1px solid var(--border-default)',
+            background: 'var(--bg-subtle)',
             cursor: 'pointer',
             textAlign: 'left',
             fontSize: '13px',
             fontWeight: 600,
-            color: 'var(--gh-text-primary)',
+            color: 'var(--text-primary)',
+            fontFamily: 'inherit',
           }}
         >
-          <span style={{ fontFamily: 'monospace', width: '14px' }}>
-            {isCollapsed ? '▸' : '▾'}
-          </span>
-          <span>📁 {node.name}</span>
+          {isCollapsed ? <ChevronRight size={14} color="var(--text-muted)" /> : <ChevronDown size={14} color="var(--text-muted)" />}
+          {isCollapsed ? <Folder size={15} color="#3b82f6" /> : <FolderOpen size={15} color="#3b82f6" />}
+          <span>{node.name}</span>
         </button>
         {!isCollapsed &&
           node.children.map((child) => (
@@ -57,21 +69,25 @@ function TreeNode({ node, depth, collapsed, onToggleFolder, selectedFileId, onSe
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: `7px 12px 7px ${12 + depth * 18}px`,
+        padding: `9px 14px 9px ${14 + depth * 18}px`,
         border: 'none',
-        borderBottom: '1px solid var(--gh-border)',
-        background: isSelected ? '#ddf4ff' : '#ffffff',
+        borderLeft: isSelected ? '3px solid var(--accent-primary)' : '3px solid transparent',
+        borderBottom: '1px solid var(--border-default)',
+        background: isSelected ? 'var(--accent-soft)' : 'var(--bg-surface)',
         cursor: 'pointer',
         textAlign: 'left',
         fontSize: '13px',
-        color: isSelected ? '#0969da' : 'var(--gh-text-primary)',
+        color: isSelected ? 'var(--accent-primary)' : 'var(--text-primary)',
         fontWeight: isSelected ? 600 : 400,
+        fontFamily: 'inherit',
+        transition: 'background-color 0.12s',
       }}
     >
       <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ opacity: 0.6, fontFamily: 'monospace' }}>{'</>'}</span>
-        {node.name}
+        <FileCode2 size={15} color={isSelected ? 'var(--accent-primary)' : 'var(--text-muted)'} />
+        <span className="mono">{node.name}</span>
       </span>
+      <ChevronRight size={14} color="var(--text-muted)" />
     </button>
   );
 }
@@ -88,7 +104,7 @@ export default function FileTree({
   onDownloadFile,
 }) {
   const [collapsed, setCollapsed] = useState(() => new Set());
-  const files = headCommit?.files || [];
+  const files = useMemo(() => headCommit?.files || [], [headCommit]);
   const tree = useMemo(() => buildFileTree(files), [files]);
 
   const toggleFolder = (folderPath) => {
@@ -102,14 +118,14 @@ export default function FileTree({
 
   if (!headCommit) {
     return (
-      <div className="gh-card" style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--gh-text-secondary)' }}>
+      <div className="gh-card" style={{ padding: '44px 20px', textAlign: 'center', color: 'var(--text-muted)' }}>
         No commits on <strong>{branchName}</strong> yet. Switch to <strong>Commits &amp; Graph</strong> to create the first commit.
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
       <div className="gh-card">
         <div
           className="gh-card-header"
@@ -117,26 +133,27 @@ export default function FileTree({
         >
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
             <span className="branch-pill">{branchName}</span>
-            <strong style={{ fontSize: '14px' }}>{headCommit.message}</strong>
+            <GitCommitHorizontal size={15} color="var(--text-muted)" />
+            <strong style={{ fontSize: '13.5px' }}>{headCommit.message}</strong>
             <span className="badge">{files.length} file{files.length === 1 ? '' : 's'}</span>
           </div>
           <button
             type="button"
             onClick={() => onDownloadZip(headCommit, branchName)}
             disabled={zipping || files.length === 0}
-            className="btn btn-outline"
-            style={{ fontSize: '12px', padding: '4px 12px' }}
+            className="btn btn-outline btn-sm"
           >
+            <FileArchive size={14} />
             {zipping ? 'Bundling ZIP...' : 'Download ZIP'}
           </button>
         </div>
 
         {files.length === 0 ? (
-          <div className="gh-card-body" style={{ color: 'var(--gh-text-secondary)', fontSize: '14px' }}>
+          <div className="gh-card-body" style={{ color: 'var(--text-muted)', fontSize: '14px' }}>
             This commit snapshot has no files.
           </div>
         ) : (
-          <div style={{ overflow: 'hidden', borderBottomLeftRadius: '6px', borderBottomRightRadius: '6px' }}>
+          <div style={{ overflow: 'hidden', borderBottomLeftRadius: 'var(--radius-md)', borderBottomRightRadius: 'var(--radius-md)' }}>
             {tree.map((node) => (
               <TreeNode
                 key={node.path}
@@ -158,24 +175,27 @@ export default function FileTree({
             className="gh-card-header"
             style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}
           >
-            <strong style={{ fontSize: '14px', fontFamily: 'monospace' }}>{preview.filename}</strong>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <FileCode2 size={16} color="var(--accent-primary)" />
+              <strong className="mono" style={{ fontSize: '13.5px' }}>{preview.filename}</strong>
+            </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {!isBinaryFilename(preview.filename) && (
                 <>
                   <button
                     type="button"
                     onClick={() => onOpenEvolution(preview.filename)}
-                    className="btn btn-outline"
-                    style={{ padding: '3px 10px', fontSize: '12px' }}
+                    className="btn btn-outline btn-sm"
                   >
+                    <History size={13} />
                     Evolution
                   </button>
                   <button
                     type="button"
                     onClick={() => onEditFile(preview.fileId, preview.filename)}
-                    className="btn btn-outline"
-                    style={{ padding: '3px 10px', fontSize: '12px' }}
+                    className="btn btn-outline btn-sm"
                   >
+                    <Edit3 size={13} />
                     Edit &amp; Commit
                   </button>
                 </>
@@ -183,24 +203,24 @@ export default function FileTree({
               <a
                 href="#"
                 onClick={(e) => onDownloadFile(e, preview.fileId, preview.filename)}
-                className="btn btn-outline"
-                style={{ padding: '3px 10px', fontSize: '12px', textDecoration: 'none' }}
+                className="btn btn-outline btn-sm"
               >
+                <Download size={13} />
                 Download
               </a>
             </div>
           </div>
-          <div className="gh-card-body" style={{ backgroundColor: preview.type === 'text' ? '#f6f8fa' : '#ffffff' }}>
+          <div className="gh-card-body" style={{ backgroundColor: preview.type === 'text' ? 'var(--bg-subtle)' : 'var(--bg-surface)' }}>
             {preview.type === 'image' && (
               <div style={{ textAlign: 'center' }}>
-                <img src={preview.url} alt={preview.filename} style={{ maxWidth: '100%', maxHeight: '420px' }} />
+                <img src={preview.url} alt={preview.filename} style={{ maxWidth: '100%', maxHeight: '420px', borderRadius: '6px' }} />
               </div>
             )}
             {preview.type === 'pdf' && (
-              <iframe src={preview.url} title="PDF Viewer" style={{ width: '100%', height: '500px', border: 'none', display: 'block' }} />
+              <iframe src={preview.url} title="PDF Viewer" style={{ width: '100%', height: '500px', border: 'none', display: 'block', borderRadius: '6px' }} />
             )}
             {preview.type === 'binary' && (
-              <div style={{ textAlign: 'center', padding: '16px', color: 'var(--gh-text-secondary)', fontSize: '14px' }}>
+              <div style={{ textAlign: 'center', padding: '18px', color: 'var(--text-secondary)', fontSize: '14px' }}>
                 Preview is not available for binary files (<code>{preview.filename}</code>). Click <strong>Download</strong> above to open it locally.
               </div>
             )}

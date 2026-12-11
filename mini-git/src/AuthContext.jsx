@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect } from 'react';
+import { createContext, useState, useEffect, useCallback } from 'react';
 
 export const AuthContext = createContext(null);
 
@@ -16,29 +16,31 @@ export function AuthProvider({ children }) {
     }
   }, [token, user]);
 
-  const login = (newToken, newUser) => {
+  const login = useCallback((newToken, newUser) => {
     setToken(newToken);
     setUser(newUser);
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     setToken(null);
     setUser(null);
-  };
+  }, []);
 
-  // Helper function to make authenticated requests
-  const authFetch = async (url, options = {}) => {
-    const headers = { ...options.headers };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-    const res = await fetch(url, { ...options, headers });
-    if (res.status === 401 || res.status === 403) {
-      logout();
-      throw new Error('Authentication expired or invalid');
-    }
-    return res;
-  };
+  const authFetch = useCallback(
+    async (url, options = {}) => {
+      const headers = { ...options.headers };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch(url, { ...options, headers });
+      if (res.status === 401 || res.status === 403) {
+        logout();
+        throw new Error('Authentication expired or invalid');
+      }
+      return res;
+    },
+    [token, logout]
+  );
 
   return (
     <AuthContext.Provider value={{ token, user, login, logout, authFetch }}>

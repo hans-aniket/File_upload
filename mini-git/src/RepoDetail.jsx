@@ -1,4 +1,24 @@
 import { useState, useContext, useMemo, useRef } from 'react';
+import {
+  ArrowLeft,
+  GitBranch,
+  GitMerge,
+  GitCommitHorizontal,
+  Code2,
+  Plus,
+  Trash2,
+  UploadCloud,
+  FileCode2,
+  FileArchive,
+  Eye,
+  EyeOff,
+  History,
+  Edit3,
+  Download,
+  AlertCircle,
+  CheckCircle2,
+  GitCompare,
+} from 'lucide-react';
 import { AuthContext } from './AuthContext';
 import DiffViewer from './DiffViewer';
 import CommitGraph from './CommitGraph';
@@ -10,6 +30,7 @@ import { API_BASE } from './api';
 
 export default function RepoDetail({
   repo,
+  theme,
   onBack,
   onAddCommit,
   onCreateBranch,
@@ -21,17 +42,18 @@ export default function RepoDetail({
     [repo.branches]
   );
 
-  const [activeTab, setActiveTab] = useState('files'); // 'files' | 'commits'
+  const [activeTab, setActiveTab] = useState('files');
   const [activeBranch, setActiveBranch] = useState(() => branches[0]?.name || 'main');
-  const [branchFilter, setBranchFilter] = useState('all'); // 'all' | 'active'
+  const [branchFilter, setBranchFilter] = useState('all');
   const [showNewBranch, setShowNewBranch] = useState(false);
   const [newBranchName, setNewBranchName] = useState('');
   const [mergeSource, setMergeSource] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const [commitMode, setCommitMode] = useState('editor'); // 'editor' | 'upload'
+  const [commitMode, setCommitMode] = useState('editor');
   const [message, setMessage] = useState('');
   const [selectedFiles, setSelectedFiles] = useState([]);
+  const [isDragging, setIsDragging] = useState(false);
   const [inlineFilename, setInlineFilename] = useState('');
   const [inlineContent, setInlineContent] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -46,6 +68,7 @@ export default function RepoDetail({
   const { authFetch } = useContext(AuthContext);
   const commitFormRef = useRef(null);
   const evolutionRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   const currentBranchObj = branches.find((b) => b.name === activeBranch) || branches[0];
   const currentBranch = currentBranchObj.name;
@@ -98,7 +121,7 @@ export default function RepoDetail({
           files: selectedFiles,
         });
         setSelectedFiles([]);
-        e.target.reset();
+        if (fileInputRef.current) fileInputRef.current.value = '';
       }
 
       setMessage('');
@@ -265,71 +288,88 @@ export default function RepoDetail({
     }
   };
 
+  const handleDropFiles = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const dropped = Array.from(e.dataTransfer?.files || []);
+    if (dropped.length > 0) {
+      setSelectedFiles(dropped);
+    }
+  };
+
   return (
     <div className="repo-detail fade-in">
       {/* Breadcrumb */}
-      <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px' }}>
-        <button
-          type="button"
-          onClick={onBack}
-          className="btn btn-outline"
-          style={{ padding: '3px 10px', fontSize: '12px' }}
-        >
-          ← Repositories
+      <div style={{ marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13.5px' }}>
+        <button type="button" onClick={onBack} className="btn btn-outline btn-sm">
+          <ArrowLeft size={13} />
+          Repositories
         </button>
         <span className="text-muted">/</span>
-        <strong>{repo.name}</strong>
+        <strong style={{ color: 'var(--text-primary)' }}>{repo.name}</strong>
       </div>
 
-      {/* Header Section */}
-      <div className="gh-card" style={{ marginBottom: '20px' }}>
+      {/* Repo Header Card */}
+      <div className="gh-card" style={{ marginBottom: '16px' }}>
         <div className="gh-card-header" style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <h2 style={{ fontSize: '24px', fontWeight: '600', color: '#0969da', margin: 0 }}>{repo.name}</h2>
+            <h2 style={{ fontSize: '22px', fontWeight: 700, color: 'var(--accent-primary)', margin: 0 }}>
+              {repo.name}
+            </h2>
             <span className="badge">{repo.language || 'Unknown'}</span>
+            <span className="badge">
+              <GitBranch size={12} />
+              {branches.length} branch{branches.length === 1 ? '' : 'es'}
+            </span>
           </div>
           {confirmDelete ? (
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <button onClick={() => onDeleteRepo(repo.id)} className="btn btn-danger">
+              <button onClick={() => onDeleteRepo(repo.id)} className="btn btn-danger btn-sm">
                 Confirm Delete
               </button>
-              <button onClick={() => setConfirmDelete(false)} className="btn btn-outline">
+              <button onClick={() => setConfirmDelete(false)} className="btn btn-outline btn-sm">
                 Cancel
               </button>
             </div>
           ) : (
-            <button onClick={() => setConfirmDelete(true)} className="btn btn-danger">
+            <button onClick={() => setConfirmDelete(true)} className="btn btn-danger btn-sm">
+              <Trash2 size={13} />
               Delete Repo
             </button>
           )}
         </div>
         <div className="gh-card-body">
-          <p style={{ margin: 0, color: 'var(--gh-text-secondary)', fontSize: '15px' }}>
+          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '14.5px', lineHeight: 1.5 }}>
             {repo.description || 'No description provided.'}
           </p>
         </div>
       </div>
 
-      {actionError && <div className="alert-error">{actionError}</div>}
+      {actionError && (
+        <div className="alert-error">
+          <AlertCircle size={15} />
+          <span>{actionError}</span>
+        </div>
+      )}
       {actionSuccess && (
-        <div style={{ padding: '10px 14px', borderRadius: '6px', backgroundColor: '#dafbe1', border: '1px solid rgba(45,164,78,0.4)', color: '#1a7f37', fontSize: '13px', marginBottom: '16px' }}>
-          {actionSuccess}
+        <div className="alert-success">
+          <CheckCircle2 size={15} />
+          <span>{actionSuccess}</span>
         </div>
       )}
 
-      {/* Branch & Merge Toolbar */}
-      <div className="gh-card" style={{ marginBottom: '20px' }}>
-        <div className="gh-card-body" style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
+      {/* Branch & Merge Control Bar */}
+      <div className="gh-card" style={{ marginBottom: '18px' }}>
+        <div className="gh-card-body" style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-            <label htmlFor="branch-select" className="text-small text-muted" style={{ fontWeight: 600 }}>
-              Branch:
-            </label>
+            <GitBranch size={15} color="var(--accent-primary)" />
             <select
               id="branch-select"
               value={currentBranch}
               onChange={(e) => setActiveBranch(e.target.value)}
-              className="form-control"
-              style={{ width: 'auto', minWidth: '150px' }}
+              className="form-control mono"
+              style={{ width: 'auto', minWidth: '150px', fontSize: '13px', padding: '6px 10px' }}
+              aria-label="Active branch"
             >
               {branches.map((b) => (
                 <option key={b.name} value={b.name}>
@@ -341,18 +381,17 @@ export default function RepoDetail({
             <button
               type="button"
               onClick={() => setShowNewBranch(!showNewBranch)}
-              className="btn btn-outline"
-              style={{ fontSize: '12px', padding: '5px 12px' }}
+              className="btn btn-outline btn-sm"
             >
-              {showNewBranch ? 'Cancel' : '+ New Branch'}
+              <Plus size={13} />
+              {showNewBranch ? 'Cancel' : 'New Branch'}
             </button>
 
             {activeTab === 'commits' && (
               <button
                 type="button"
                 onClick={() => setBranchFilter(branchFilter === 'all' ? 'active' : 'all')}
-                className="btn btn-outline"
-                style={{ fontSize: '12px', padding: '5px 12px' }}
+                className="btn btn-outline btn-sm"
               >
                 Showing: {branchFilter === 'all' ? 'All Branches' : currentBranch}
               </button>
@@ -364,8 +403,8 @@ export default function RepoDetail({
               <select
                 value={effectiveMergeSource}
                 onChange={(e) => setMergeSource(e.target.value)}
-                className="form-control"
-                style={{ width: 'auto', minWidth: '140px' }}
+                className="form-control mono"
+                style={{ width: 'auto', minWidth: '140px', fontSize: '13px', padding: '6px 10px' }}
                 aria-label="Source branch to merge"
               >
                 {otherBranches.map((b) => (
@@ -378,9 +417,9 @@ export default function RepoDetail({
                 type="button"
                 onClick={handleMergeClick}
                 disabled={submitting}
-                className="btn btn-outline"
-                style={{ fontSize: '12px', padding: '5px 12px' }}
+                className="btn btn-outline btn-sm"
               >
+                <GitMerge size={13} />
                 Merge into {currentBranch}
               </button>
             </div>
@@ -390,7 +429,7 @@ export default function RepoDetail({
         {showNewBranch && (
           <form
             onSubmit={handleCreateBranchSubmit}
-            style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '0 16px 16px', alignItems: 'center' }}
+            style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '0 18px 14px', alignItems: 'center' }}
           >
             <input
               type="text"
@@ -401,28 +440,32 @@ export default function RepoDetail({
               style={{ flex: '1 1 220px' }}
               required
             />
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary btn-sm">
               Create Branch
             </button>
           </form>
         )}
       </div>
 
-      {/* Top-Level Repo Tabs: Files | Commits & Graph */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', borderBottom: '1px solid var(--gh-border)', paddingBottom: '10px' }}>
+      {/* GitHub-style Underline Tabs */}
+      <div className="tab-bar">
         <button
           type="button"
           onClick={() => setActiveTab('files')}
-          className={`btn ${activeTab === 'files' ? 'btn-primary' : 'btn-outline'}`}
+          className={`tab-btn ${activeTab === 'files' ? 'active' : ''}`}
         >
-          Files ({headCommit?.files?.length || 0})
+          <Code2 size={15} />
+          Files
+          <span className="badge">{headCommit?.files?.length || 0}</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('commits')}
-          className={`btn ${activeTab === 'commits' ? 'btn-primary' : 'btn-outline'}`}
+          className={`tab-btn ${activeTab === 'commits' ? 'active' : ''}`}
         >
-          Commits &amp; Graph ({repo.commits?.length || 0})
+          <GitCommitHorizontal size={15} />
+          Commits &amp; Graph
+          <span className="badge">{repo.commits?.length || 0}</span>
         </button>
       </div>
 
@@ -451,34 +494,35 @@ export default function RepoDetail({
         />
       ) : (
         <>
-          {/* New Commit Section (In-Browser Editor + Multi-File Upload) */}
+          {/* New Commit Section */}
           <div className="gh-card" style={{ marginBottom: '24px' }} ref={commitFormRef}>
             <div className="gh-card-header" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600' }}>Create a new commit</h3>
+                <GitCommitHorizontal size={16} color="var(--accent-primary)" />
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600 }}>Create a new commit</h3>
                 <span className="branch-pill">{currentBranch}</span>
               </div>
               <div style={{ display: 'flex', gap: '6px' }}>
                 <button
                   type="button"
                   onClick={() => setCommitMode('editor')}
-                  className={`btn ${commitMode === 'editor' ? 'btn-primary' : 'btn-outline'}`}
-                  style={{ padding: '3px 10px', fontSize: '12px' }}
+                  className={`btn btn-sm ${commitMode === 'editor' ? 'btn-primary' : 'btn-outline'}`}
                 >
+                  <Edit3 size={13} />
                   Write / Edit File
                 </button>
                 <button
                   type="button"
                   onClick={() => setCommitMode('upload')}
-                  className={`btn ${commitMode === 'upload' ? 'btn-primary' : 'btn-outline'}`}
-                  style={{ padding: '3px 10px', fontSize: '12px' }}
+                  className={`btn btn-sm ${commitMode === 'upload' ? 'btn-primary' : 'btn-outline'}`}
                 >
+                  <UploadCloud size={13} />
                   Upload Files
                 </button>
               </div>
             </div>
 
-            <div className="gh-card-body" style={{ backgroundColor: '#f6f8fa', borderBottomLeftRadius: '6px', borderBottomRightRadius: '6px' }}>
+            <div className="gh-card-body" style={{ backgroundColor: 'var(--bg-subtle)', borderBottomLeftRadius: 'var(--radius-md)', borderBottomRightRadius: 'var(--radius-md)' }}>
               <form onSubmit={handleSubmitCommit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {commitMode === 'editor' ? (
                   <>
@@ -487,7 +531,7 @@ export default function RepoDetail({
                       value={inlineFilename}
                       onChange={(e) => setInlineFilename(e.target.value)}
                       placeholder="Filename or path (e.g. src/app.js or README.md — leave blank for empty commit)"
-                      className="form-control"
+                      className="form-control mono"
                     />
                     {inlineFilename.trim() && (
                       <textarea
@@ -499,18 +543,31 @@ export default function RepoDetail({
                     )}
                   </>
                 ) : (
-                  <div>
+                  <div
+                    className={`dropzone ${isDragging ? 'dragging' : ''}`}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={handleDropFiles}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
                     <input
+                      ref={fileInputRef}
                       type="file"
                       multiple
+                      style={{ display: 'none' }}
                       onChange={(e) => setSelectedFiles(Array.from(e.target.files || []))}
-                      className="form-control"
-                      style={{ width: 'auto', maxWidth: '100%', padding: '4px 8px' }}
                     />
-                    <div className="text-small text-muted" style={{ marginTop: '6px' }}>
+                    <UploadCloud size={24} color="var(--accent-primary)" style={{ marginBottom: '6px' }} />
+                    <div style={{ fontSize: '13.5px', fontWeight: 500 }}>
                       {selectedFiles.length > 0
-                        ? `Selected: ${selectedFiles.map((f) => f.name).join(', ')}`
-                        : 'Max 15 MB per file (files > 750 KB are automatically chunked in D1).'}
+                        ? `${selectedFiles.length} file${selectedFiles.length === 1 ? '' : 's'} ready: ${selectedFiles.map((f) => f.name).join(', ')}`
+                        : 'Drag & drop files here, or click to browse'}
+                    </div>
+                    <div className="text-small text-muted" style={{ marginTop: '4px' }}>
+                      Supports multiple files • Max 15 MB per file (automatically chunked in D1)
                     </div>
                   </div>
                 )}
@@ -520,12 +577,13 @@ export default function RepoDetail({
                     type="text"
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Commit message..."
+                    placeholder="Commit message (e.g. Implement rate limiter)..."
                     className="form-control"
                     style={{ flex: '1 1 240px' }}
                     required
                   />
-                  <button type="submit" disabled={submitting} className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
+                  <button type="submit" disabled={submitting} className="btn btn-primary">
+                    <GitCommitHorizontal size={15} />
                     {submitting ? 'Committing...' : `Commit to ${currentBranch}`}
                   </button>
                 </div>
@@ -534,16 +592,29 @@ export default function RepoDetail({
           </div>
 
           {/* Commit History Section */}
-          <h3 style={{ fontSize: '20px', fontWeight: '600', marginBottom: '16px', borderBottom: '1px solid var(--gh-border)', paddingBottom: '8px' }}>
-            Commit History
-          </h3>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+            <h3 style={{ fontSize: '18px', fontWeight: 600, margin: 0 }}>Commit History</h3>
+            {(repo.commits?.length || 0) >= 2 && (
+              <button
+                type="button"
+                onClick={handleCompareClick}
+                disabled={selectedCommits.length !== 2}
+                className={`btn btn-sm ${selectedCommits.length === 2 ? 'btn-primary' : 'btn-outline'}`}
+              >
+                <GitCompare size={14} />
+                Compare Selected ({selectedCommits.length}/2)
+              </button>
+            )}
+          </div>
 
-          <div style={{ marginBottom: '32px' }}>
+          <div style={{ marginBottom: '28px' }}>
             {visibleCommits.length > 0 ? (
               <div className="commit-timeline">
                 {visibleCommits.map((commit) => (
                   <div key={commit.id} className="commit-entry">
-                    <div className="commit-avatar">{commit.merge_parent_id ? 'M' : 'C'}</div>
+                    <div className="commit-avatar">
+                      {commit.merge_parent_id ? <GitMerge size={15} /> : <GitCommitHorizontal size={15} />}
+                    </div>
                     <div className="gh-card">
                       <div className="gh-card-header" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px' }}>
                         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
@@ -552,13 +623,14 @@ export default function RepoDetail({
                             checked={selectedCommits.includes(commit.id)}
                             onChange={() => handleSelectCommit(commit.id)}
                             disabled={!selectedCommits.includes(commit.id) && selectedCommits.length >= 2}
-                            style={{ cursor: 'pointer' }}
+                            style={{ cursor: 'pointer', accentColor: 'var(--accent-primary)' }}
                           />
+                          <span className="badge mono" style={{ fontSize: '11px' }}>#{commit.id}</span>
                           <span className="branch-pill">{commit.branch_name || 'main'}</span>
-                          <strong style={{ fontSize: '14px', color: 'var(--gh-text-primary)' }}>{commit.message}</strong>
+                          <strong style={{ fontSize: '14px' }}>{commit.message}</strong>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: '12px', color: 'var(--gh-text-secondary)' }}>
+                          <span className="text-small text-muted">
                             {new Date(commit.created_at).toLocaleString()}
                           </span>
                           {commit.files && commit.files.length > 0 && (
@@ -566,10 +638,10 @@ export default function RepoDetail({
                               type="button"
                               onClick={() => handleDownloadZip(commit, `commit-${commit.id}`)}
                               disabled={zippingId === commit.id}
-                              className="btn btn-outline"
-                              style={{ padding: '2px 8px', fontSize: '11px' }}
+                              className="btn btn-outline btn-sm"
                             >
-                              {zippingId === commit.id ? 'Zipping...' : 'Download ZIP'}
+                              <FileArchive size={13} />
+                              {zippingId === commit.id ? 'Zipping...' : 'ZIP'}
                             </button>
                           )}
                         </div>
@@ -580,42 +652,42 @@ export default function RepoDetail({
                           <div className="file-list" style={{ border: 'none', borderRadius: 0 }}>
                             {commit.files.map((f) => {
                               const isBinary = isBinaryFilename(f.filename);
+                              const isViewing =
+                                viewingFile && viewingFile.fileId === f.id && viewingFile.commitId === commit.id;
                               return (
-                                <div key={f.id} style={{ display: 'flex', flexDirection: 'column', borderBottom: '1px solid var(--gh-border)' }}>
+                                <div key={f.id} style={{ display: 'flex', flexDirection: 'column', borderBottom: '1px solid var(--border-default)' }}>
                                   <div className="file-list-item" style={{ borderBottom: 'none' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--gh-text-primary)' }}>
-                                      <span style={{ opacity: 0.5, fontFamily: 'monospace' }}>{'</>'}</span> {f.filename}
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                      <FileCode2 size={15} color="var(--text-muted)" />
+                                      <span className="mono">{f.filename}</span>
                                     </div>
-                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                                       <button
                                         onClick={() => {
-                                          if (viewingFile && viewingFile.fileId === f.id && viewingFile.commitId === commit.id) {
-                                            setViewingFile(null);
-                                          } else {
-                                            handleViewFile(commit.id, f.id, f.filename);
-                                          }
+                                          if (isViewing) setViewingFile(null);
+                                          else handleViewFile(commit.id, f.id, f.filename);
                                         }}
-                                        className="btn btn-outline"
-                                        style={{ padding: '3px 10px', fontSize: '12px' }}
+                                        className="btn btn-outline btn-sm"
                                       >
-                                        {viewingFile && viewingFile.fileId === f.id && viewingFile.commitId === commit.id ? 'Close' : 'View'}
+                                        {isViewing ? <EyeOff size={13} /> : <Eye size={13} />}
+                                        {isViewing ? 'Close' : 'View'}
                                       </button>
                                       {!isBinary && (
                                         <>
                                           <button
                                             type="button"
                                             onClick={() => handleOpenEvolution(f.filename)}
-                                            className="btn btn-outline"
-                                            style={{ padding: '3px 10px', fontSize: '12px' }}
+                                            className="btn btn-outline btn-sm"
                                           >
+                                            <History size={13} />
                                             Evolution
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => handleEditInBrowser(f.id, f.filename)}
-                                            className="btn btn-outline"
-                                            style={{ padding: '3px 10px', fontSize: '12px' }}
+                                            className="btn btn-outline btn-sm"
                                           >
+                                            <Edit3 size={13} />
                                             Edit &amp; Commit
                                           </button>
                                         </>
@@ -623,28 +695,28 @@ export default function RepoDetail({
                                       <a
                                         href="#"
                                         onClick={(e) => handleDownloadFile(e, f.id, f.filename)}
-                                        className="btn btn-outline"
-                                        style={{ padding: '3px 10px', fontSize: '12px', textDecoration: 'none' }}
+                                        className="btn btn-outline btn-sm"
                                       >
+                                        <Download size={13} />
                                         Download
                                       </a>
                                     </div>
                                   </div>
 
-                                  {viewingFile && viewingFile.fileId === f.id && viewingFile.commitId === commit.id && (
-                                    <div style={{ padding: '16px', borderTop: '1px solid var(--gh-border)', backgroundColor: viewingFile.type === 'text' ? '#f6f8fa' : '#fff' }}>
+                                  {isViewing && (
+                                    <div style={{ padding: '16px', borderTop: '1px solid var(--border-default)', backgroundColor: viewingFile.type === 'text' ? 'var(--bg-subtle)' : 'var(--bg-surface)' }}>
                                       {viewingFile.type === 'image' && (
                                         <div style={{ textAlign: 'center' }}>
-                                          <img src={viewingFile.url} alt={viewingFile.filename} style={{ maxWidth: '100%', maxHeight: '400px' }} />
+                                          <img src={viewingFile.url} alt={viewingFile.filename} style={{ maxWidth: '100%', maxHeight: '400px', borderRadius: '6px' }} />
                                         </div>
                                       )}
 
                                       {viewingFile.type === 'pdf' && (
-                                        <iframe src={viewingFile.url} title="PDF Viewer" style={{ width: '100%', height: '500px', border: 'none', display: 'block' }} />
+                                        <iframe src={viewingFile.url} title="PDF Viewer" style={{ width: '100%', height: '500px', border: 'none', display: 'block', borderRadius: '6px' }} />
                                       )}
 
                                       {viewingFile.type === 'binary' && (
-                                        <div style={{ textAlign: 'center', padding: '16px', color: 'var(--gh-text-secondary)', fontSize: '14px' }}>
+                                        <div style={{ textAlign: 'center', padding: '16px', color: 'var(--text-secondary)', fontSize: '14px' }}>
                                           Preview is not available for binary files (<code>{viewingFile.filename}</code>). Click <strong>Download</strong> above to open it locally.
                                         </div>
                                       )}
@@ -665,46 +737,35 @@ export default function RepoDetail({
                 ))}
               </div>
             ) : (
-              <div className="gh-card" style={{ padding: '32px', textAlign: 'center', color: 'var(--gh-text-secondary)' }}>
+              <div className="gh-card" style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
                 No commits yet.
-              </div>
-            )}
-
-            {(repo.commits?.length || 0) >= 2 && (
-              <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'flex-start' }}>
-                <button
-                  onClick={handleCompareClick}
-                  disabled={selectedCommits.length !== 2}
-                  className="btn btn-primary"
-                  style={{ opacity: selectedCommits.length === 2 ? 1 : 0.5 }}
-                >
-                  Compare Selected ({selectedCommits.length}/2)
-                </button>
               </div>
             )}
           </div>
 
           {/* Commit Graph */}
           <div className="gh-card" style={{ marginBottom: '24px' }}>
-            <div className="gh-card-header">
-              <h3 style={{ margin: 0, fontSize: '16px' }}>Commit Graph (Branches &amp; Merges)</h3>
+            <div className="gh-card-header" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <GitBranch size={16} color="var(--accent-primary)" />
+              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600 }}>Commit Graph (Branches &amp; Merges)</h3>
             </div>
             <div className="gh-card-body">
-              <CommitGraph commits={repo.commits} />
+              <CommitGraph commits={repo.commits} theme={theme} />
             </div>
           </div>
 
           {/* Compare Commits */}
           <div className="gh-card" style={{ marginBottom: '32px' }}>
-            <div className="gh-card-header">
-              <h3 style={{ margin: 0, fontSize: '16px' }}>Compare Commits</h3>
+            <div className="gh-card-header" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <GitCompare size={16} color="var(--accent-primary)" />
+              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600 }}>Compare Commits</h3>
             </div>
             <div className="gh-card-body">
               {compareCommits ? (
                 <DiffViewer commitA={compareCommits.base} commitB={compareCommits.target} />
               ) : (
-                <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--gh-text-secondary)' }}>
-                  Select any two commits from the history above and click "Compare Selected" to view differences.
+                <div style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--text-muted)', fontSize: '13.5px' }}>
+                  Select any two commits from the history above and click <strong>Compare Selected</strong> to view line-by-line differences.
                 </div>
               )}
             </div>

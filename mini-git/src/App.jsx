@@ -1,4 +1,5 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useCallback } from 'react';
+import { AlertCircle } from 'lucide-react';
 import Sidebar from './Sidebar';
 import RepoList from './RepoList';
 import RepoDetail from './RepoDetail';
@@ -10,16 +11,29 @@ import Settings from './Settings';
 import { API_BASE } from './api';
 
 export default function App() {
-  const { token, authFetch, logout } = useContext(AuthContext);
+  const { token, user, authFetch, logout } = useContext(AuthContext);
   const [showSignup, setShowSignup] = useState(false);
   const [activeRepo, setActiveRepo] = useState(null);
   const [isCreating, setIsCreating] = useState(false);
   const [isSettings, setIsSettings] = useState(false);
   const [repos, setRepos] = useState([]);
-  const [loadingRepos, setLoadingRepos] = useState(false);
+  const [loadedToken, setLoadedToken] = useState(null);
   const [appError, setAppError] = useState(null);
 
-  const refreshRepos = async (keepActiveRepoId = null) => {
+  const loadingRepos = Boolean(token) && loadedToken !== token;
+
+  const [theme, setTheme] = useState(() => localStorage.getItem('minigit-theme') || 'light');
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('minigit-theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const refreshRepos = useCallback(async (keepActiveRepoId = null) => {
     const res = await authFetch(`${API_BASE}/repos`);
     const updatedRepos = await res.json();
     if (!res.ok) throw new Error(updatedRepos.error || 'Failed to load repositories');
@@ -29,17 +43,34 @@ export default function App() {
       setActiveRepo(updated);
     }
     return updatedRepos;
-  };
+  }, [authFetch]);
 
   useEffect(() => {
-    if (token) {
-      setLoadingRepos(true);
-      setAppError(null);
-      refreshRepos()
-        .catch((err) => setAppError(err.message))
-        .finally(() => setLoadingRepos(false));
-    }
-  }, [token]);
+    if (!token) return;
+    let cancelled = false;
+    authFetch(`${API_BASE}/repos`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load repositories');
+        return data;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setRepos(data);
+          setAppError(null);
+          setLoadedToken(token);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setAppError(err.message);
+          setLoadedToken(token);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, authFetch]);
 
   const handleNavigateHome = () => {
     setActiveRepo(null);
@@ -157,16 +188,28 @@ export default function App() {
 
   if (!token) {
     return showSignup ? (
-      <Signup onSwitchToLogin={() => setShowSignup(false)} />
+      <Signup
+        onSwitchToLogin={() => setShowSignup(false)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
     ) : (
-      <Login onSwitchToSignup={() => setShowSignup(true)} />
+      <Login
+        onSwitchToSignup={() => setShowSignup(true)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
     );
   }
 
   return (
     <div className="app-container">
       <Sidebar
+        user={user}
+        repoCount={repos.length}
         activeView={isSettings ? 'settings' : 'repos'}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onNavigateHome={handleNavigateHome}
         onCreateClick={handleOpenCreate}
         onSettingsClick={handleOpenSettings}
@@ -174,9 +217,14 @@ export default function App() {
       />
       <main className="workspace">
         <div className="workspace-content">
-          {appError && <div className="alert-error">{appError}</div>}
+          {appError && (
+            <div className="alert-error">
+              <AlertCircle size={15} />
+              <span>{appError}</span>
+            </div>
+          )}
           {loadingRepos && repos.length === 0 ? (
-            <div className="gh-card" style={{ padding: '40px', textAlign: 'center', color: 'var(--gh-text-secondary)' }}>
+            <div className="gh-card" style={{ padding: '48px', textAlign: 'center', color: 'var(--text-muted)' }}>
               Loading repositories...
             </div>
           ) : isCreating ? (
@@ -187,6 +235,7 @@ export default function App() {
             <RepoDetail
               key={activeRepo.id}
               repo={activeRepo}
+              theme={theme}
               onBack={handleNavigateHome}
               onAddCommit={handleAddCommit}
               onCreateBranch={handleCreateBranch}
