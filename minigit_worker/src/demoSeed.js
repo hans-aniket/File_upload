@@ -262,3 +262,17 @@ def create_note(title: str, body: str):
 
   return user;
 }
+
+/** Deletes all demo user repositories and re-seeds the default sample data. */
+export async function resetDemoAccount(db) {
+  const user = await db
+    .prepare('SELECT id FROM users WHERE username = ?')
+    .bind('demo')
+    .first();
+
+  if (user) {
+    await db.prepare('DELETE FROM repositories WHERE owner_id = ?').bind(user.id).run();
+  }
+
+  return ensureDemoAccount(db);
+}

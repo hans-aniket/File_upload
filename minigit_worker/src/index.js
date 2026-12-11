@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { diffLines } from 'diff';
 import { createToken, hashPassword, requireAuth, sha256Hex, verifyPassword } from './auth.js';
-import { ensureDemoAccount } from './demoSeed.js';
+import { ensureDemoAccount, resetDemoAccount } from './demoSeed.js';
 
 const MAX_FILE_BYTES = 1_500_000;
 const BINARY_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf']);
@@ -99,6 +99,19 @@ app.post('/api/auth/demo', async (c) => {
     const user = await ensureDemoAccount(c.env.DB);
     const token = await createToken(user, c.env);
     return c.json({ token, user });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post('/api/auth/demo/reset', requireAuth, async (c) => {
+  try {
+    const user = c.get('user');
+    if (user.username !== 'demo') {
+      return c.json({ error: 'Only the demo account can reset sample data' }, 403);
+    }
+    await resetDemoAccount(c.env.DB);
+    return c.json({ message: 'Demo workspace reset to sample repositories' });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }

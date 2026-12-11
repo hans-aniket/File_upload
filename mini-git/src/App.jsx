@@ -6,6 +6,7 @@ import NewRepoForm from './NewRepoForm';
 import { AuthContext } from './AuthContext';
 import Login from './Login';
 import Signup from './Signup';
+import Settings from './Settings';
 import { API_BASE } from './api';
 
 export default function App() {
@@ -13,6 +14,7 @@ export default function App() {
   const [showSignup, setShowSignup] = useState(false);
   const [activeRepo, setActiveRepo] = useState(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [isSettings, setIsSettings] = useState(false);
   const [repos, setRepos] = useState([]);
 
   useEffect(() => {
@@ -27,6 +29,30 @@ export default function App() {
   const handleNavigateHome = () => {
     setActiveRepo(null);
     setIsCreating(false);
+    setIsSettings(false);
+  };
+
+  const handleOpenCreate = () => {
+    setActiveRepo(null);
+    setIsSettings(false);
+    setIsCreating(true);
+  };
+
+  const handleOpenSettings = () => {
+    setActiveRepo(null);
+    setIsCreating(false);
+    setIsSettings(true);
+  };
+
+  const handleResetDemo = async () => {
+    const resetRes = await authFetch(`${API_BASE}/auth/demo/reset`, { method: 'POST' });
+    const resetData = await resetRes.json();
+    if (!resetRes.ok) throw new Error(resetData.error || 'Failed to reset demo data');
+
+    const reposRes = await authFetch(`${API_BASE}/repos`);
+    const updatedRepos = await reposRes.json();
+    setRepos(updatedRepos);
+    setActiveRepo(null);
   };
 
   const handleAddRepo = async (newRepo) => {
@@ -103,14 +129,18 @@ export default function App() {
   return (
     <div className="app-container">
       <Sidebar 
+        activeView={isSettings ? 'settings' : 'repos'}
         onNavigateHome={handleNavigateHome} 
-        onCreateClick={() => setIsCreating(true)} 
+        onCreateClick={handleOpenCreate} 
+        onSettingsClick={handleOpenSettings}
         onLogout={logout}
       />
       <main className="workspace">
         <div className="workspace-content">
           {isCreating ? (
             <NewRepoForm onAddRepo={handleAddRepo} onCancel={handleNavigateHome} />
+          ) : isSettings ? (
+            <Settings repoCount={repos.length} onResetDemo={handleResetDemo} onLogout={logout} />
           ) : activeRepo ? (
             <RepoDetail repo={activeRepo} onAddCommit={handleAddCommit} onDeleteRepo={handleDeleteRepo} />
           ) : (

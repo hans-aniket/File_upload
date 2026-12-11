@@ -1,4 +1,4 @@
-export default function Sidebar({ onNavigateHome, onCreateClick, onLogout }) {
+export default function Sidebar({ activeView, onNavigateHome, onCreateClick, onSettingsClick, onLogout }) {
   return (
     <aside className="sidebar">
       <div className="sidebar-header">
@@ -15,10 +15,16 @@ export default function Sidebar({ onNavigateHome, onCreateClick, onLogout }) {
         </button>
 
         <ul>
-          <li className="sidebar-item" onClick={onNavigateHome}>
+          <li
+            className={`sidebar-item ${activeView === 'repos' ? 'active' : ''}`}
+            onClick={onNavigateHome}
+          >
             Repositories
           </li>
-          <li className="sidebar-item">
+          <li
+            className={`sidebar-item ${activeView === 'settings' ? 'active' : ''}`}
+            onClick={onSettingsClick}
+          >
             Settings
           </li>
         </ul>
