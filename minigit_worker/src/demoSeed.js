@@ -14,16 +14,17 @@ async function insertFile(db, repoId, filename, textContent, contentType = 'text
   return res.meta.last_row_id;
 }
 
-async function linkCommitFile(db, commitId, fileId) {
-  await db
-    .prepare('INSERT INTO commit_files (commit_id, file_id) VALUES (?, ?)')
-    .bind(commitId, fileId)
-    .run();
+async function linkCommitFiles(db, commitId, fileIds) {
+  if (!fileIds.length) return;
+  const stmts = fileIds.map((fileId) =>
+    db.prepare('INSERT INTO commit_files (commit_id, file_id) VALUES (?, ?)').bind(commitId, fileId)
+  );
+  await db.batch(stmts);
 }
 
 /**
- * Ensures the `demo` user exists and has sample repositories, commits, and files
- * so recruiters can immediately inspect Commit Graphs, View Files, and Compare Diffs.
+ * Ensures the `demo` user exists and has sample repositories, branches, commits,
+ * and files so recruiters can inspect a branching DAG, edit files, and compare diffs.
  */
 export async function ensureDemoAccount(db) {
   let user = await db
@@ -53,25 +54,19 @@ export async function ensureDemoAccount(db) {
     return user;
   }
 
-  // Repo 1: mini-git-engine (3 commits with evolving files for rich diff comparisons)
-  const repo1Res = await db
-    .prepare(
-      'INSERT INTO repositories (name, description, language, owner_id, created_at) VALUES (?, ?, ?, ?, ?)'
-    )
-    .bind(
-      'mini-git-engine',
-      'Lightweight snapshot versioning engine with line-by-line commit diffing.',
-      'JavaScript',
-      user.id,
-      '2026-12-01 09:00:00'
-    )
-    .run();
-  const repo1Id = repo1Res.meta.last_row_id;
-
-  const r1c1 = (
+  // Repo 1: mini-git-engine (4 commits across main + feature/hashing + merge)
+  const repo1Id = (
     await db
-      .prepare('INSERT INTO commits (repo_id, message, created_at) VALUES (?, ?, ?)')
-      .bind(repo1Id, 'Initial commit: setup snapshot store', '2026-12-01 09:15:00')
+      .prepare(
+        'INSERT INTO repositories (name, description, language, owner_id, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(
+        'mini-git-engine',
+        'Lightweight snapshot versioning engine with branching, merging, and line-by-line diffs.',
+        'JavaScript',
+        user.id,
+        '2026-12-01 09:00:00'
+      )
       .run()
   ).meta.last_row_id;
 
@@ -98,16 +93,19 @@ export async function ensureDemoAccount(db) {
 Simple commit snapshot store for tracking file revisions.
 `
   );
-  await linkCommitFile(db, r1c1, r1c1Index);
-  await linkCommitFile(db, r1c1, r1c1Readme);
 
-  const r1c2 = (
+  // Commit 1 on main
+  const r1c1 = (
     await db
-      .prepare('INSERT INTO commits (repo_id, message, created_at) VALUES (?, ?, ?)')
-      .bind(repo1Id, 'Add line diff utility and SHA-256 hashing', '2026-12-02 14:20:00')
+      .prepare(
+        'INSERT INTO commits (repo_id, message, branch_name, parent_id, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(repo1Id, 'Initial commit: setup snapshot store', 'main', null, '2026-12-01 09:15:00')
       .run()
   ).meta.last_row_id;
+  await linkCommitFiles(db, r1c1, [r1c1Index, r1c1Readme]);
 
+  // Commit 2 branched onto feature/hashing
   const r1c2Index = await insertFile(
     db,
     repo1Id,
@@ -138,32 +136,8 @@ export async function createSnapshot(files) {
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 }
-`
-  );
-  await linkCommitFile(db, r1c2, r1c2Index);
-  await linkCommitFile(db, r1c2, r1c2Diff);
-  await linkCommitFile(db, r1c2, r1c1Readme);
 
-  const r1c3 = (
-    await db
-      .prepare('INSERT INTO commits (repo_id, message, created_at) VALUES (?, ?, ?)')
-      .bind(repo1Id, 'Update README docs & add compareCommits helper', '2026-12-03 18:05:00')
-      .run()
-  ).meta.last_row_id;
-
-  const r1c3Diff = await insertFile(
-    db,
-    repo1Id,
-    'diff.js',
-    `export async function hashContent(text) {
-  const data = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-export function compareCommits(snapA, snapB) {
+export function compareSnapshots(snapA, snapB) {
   const namesA = new Set(snapA.files.map((f) => f.name));
   const namesB = new Set(snapB.files.map((f) => f.name));
   return {
@@ -173,6 +147,23 @@ export function compareCommits(snapA, snapB) {
 }
 `
   );
+  const r1c2 = (
+    await db
+      .prepare(
+        'INSERT INTO commits (repo_id, message, branch_name, parent_id, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(
+        repo1Id,
+        'Add SHA-256 hashing & snapshot diffing',
+        'feature/hashing',
+        r1c1,
+        '2026-12-02 14:20:00'
+      )
+      .run()
+  ).meta.last_row_id;
+  await linkCommitFiles(db, r1c2, [r1c2Index, r1c2Diff, r1c1Readme]);
+
+  // Commit 3 on main (parallel documentation update)
   const r1c3Readme = await insertFile(
     db,
     repo1Id,
@@ -181,34 +172,62 @@ export function compareCommits(snapA, snapB) {
 
 Simple commit snapshot store for tracking file revisions and comparing diffs.
 
-## Features
-- SHA-256 content hashing
-- Line-by-line commit comparison
+## Quick Start
+\`\`\`js
+import { createSnapshot } from './index.js';
+\`\`\`
 `
   );
-  await linkCommitFile(db, r1c3, r1c2Index);
-  await linkCommitFile(db, r1c3, r1c3Diff);
-  await linkCommitFile(db, r1c3, r1c3Readme);
-
-  // Repo 2: cloud-notes-api (2 commits)
-  const repo2Res = await db
-    .prepare(
-      'INSERT INTO repositories (name, description, language, owner_id, created_at) VALUES (?, ?, ?, ?, ?)'
-    )
-    .bind(
-      'cloud-notes-api',
-      'Minimal REST API for markdown notes with token auth.',
-      'Python',
-      user.id,
-      '2026-12-04 11:00:00'
-    )
-    .run();
-  const repo2Id = repo2Res.meta.last_row_id;
-
-  const r2c1 = (
+  const r1c3 = (
     await db
-      .prepare('INSERT INTO commits (repo_id, message, created_at) VALUES (?, ?, ?)')
-      .bind(repo2Id, 'Bootstrap API routes and healthcheck', '2026-12-04 11:10:00')
+      .prepare(
+        'INSERT INTO commits (repo_id, message, branch_name, parent_id, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(repo1Id, 'Document quick start in README', 'main', r1c1, '2026-12-03 11:00:00')
+      .run()
+  ).meta.last_row_id;
+  await linkCommitFiles(db, r1c3, [r1c1Index, r1c3Readme]);
+
+  // Commit 4: Merge feature/hashing into main
+  const r1c4 = (
+    await db
+      .prepare(
+        'INSERT INTO commits (repo_id, message, branch_name, parent_id, merge_parent_id, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .bind(
+        repo1Id,
+        "Merge branch 'feature/hashing' into main",
+        'main',
+        r1c3,
+        r1c2,
+        '2026-12-04 16:30:00'
+      )
+      .run()
+  ).meta.last_row_id;
+  await linkCommitFiles(db, r1c4, [r1c2Index, r1c2Diff, r1c3Readme]);
+
+  await db.batch([
+    db
+      .prepare('INSERT INTO branches (repo_id, name, head_commit_id) VALUES (?, ?, ?)')
+      .bind(repo1Id, 'main', r1c4),
+    db
+      .prepare('INSERT INTO branches (repo_id, name, head_commit_id) VALUES (?, ?, ?)')
+      .bind(repo1Id, 'feature/hashing', r1c2),
+  ]);
+
+  // Repo 2: cloud-notes-api (2 commits on main)
+  const repo2Id = (
+    await db
+      .prepare(
+        'INSERT INTO repositories (name, description, language, owner_id, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(
+        'cloud-notes-api',
+        'Minimal REST API for markdown notes with token auth.',
+        'Python',
+        user.id,
+        '2026-12-05 11:00:00'
+      )
       .run()
   ).meta.last_row_id;
 
@@ -225,14 +244,15 @@ def health():
     return {"status": "ok"}
 `
   );
-  await linkCommitFile(db, r2c1, r2c1App);
-
-  const r2c2 = (
+  const r2c1 = (
     await db
-      .prepare('INSERT INTO commits (repo_id, message, created_at) VALUES (?, ?, ?)')
-      .bind(repo2Id, 'Add notes CRUD endpoints', '2026-12-05 16:45:00')
+      .prepare(
+        'INSERT INTO commits (repo_id, message, branch_name, parent_id, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(repo2Id, 'Bootstrap API routes and healthcheck', 'main', null, '2026-12-05 11:10:00')
       .run()
   ).meta.last_row_id;
+  await linkCommitFiles(db, r2c1, [r2c1App]);
 
   const r2c2App = await insertFile(
     db,
@@ -258,7 +278,20 @@ def create_note(title: str, body: str):
     return note
 `
   );
-  await linkCommitFile(db, r2c2, r2c2App);
+  const r2c2 = (
+    await db
+      .prepare(
+        'INSERT INTO commits (repo_id, message, branch_name, parent_id, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(repo2Id, 'Add notes CRUD endpoints', 'main', r2c1, '2026-12-06 16:45:00')
+      .run()
+  ).meta.last_row_id;
+  await linkCommitFiles(db, r2c2, [r2c2App]);
+
+  await db
+    .prepare('INSERT INTO branches (repo_id, name, head_commit_id) VALUES (?, ?, ?)')
+    .bind(repo2Id, 'main', r2c2)
+    .run();
 
   return user;
 }

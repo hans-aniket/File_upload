@@ -6,13 +6,137 @@ import { ensureDemoAccount, resetDemoAccount } from './demoSeed.js';
 
 const MAX_FILE_BYTES = 1_500_000;
 const BINARY_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf']);
+const BRANCH_NAME_RE = /^[a-zA-Z0-9._/-]{1,64}$/;
 const textDecoder = new TextDecoder();
+const textEncoder = new TextEncoder();
 
 function toUint8Array(blobValue) {
   if (blobValue instanceof Uint8Array) return blobValue;
   if (blobValue instanceof ArrayBuffer) return new Uint8Array(blobValue);
   if (Array.isArray(blobValue)) return new Uint8Array(blobValue);
   return new Uint8Array(0);
+}
+
+/** Format diffLines output with +/- lines and up to 3 lines of surrounding context. */
+function formatContextDiff(textA, textB) {
+  const parts = diffLines(textA, textB);
+  const annotated = [];
+  for (const part of parts) {
+    const rawLines = part.value.split('\n');
+    if (rawLines[rawLines.length - 1] === '') rawLines.pop();
+    const kind = part.added ? '+' : part.removed ? '-' : ' ';
+    for (const line of rawLines) {
+      annotated.push({ kind, line });
+    }
+  }
+
+  const changedIndices = [];
+  for (let i = 0; i < annotated.length; i++) {
+    if (annotated[i].kind !== ' ') changedIndices.push(i);
+  }
+  if (changedIndices.length === 0) return [];
+
+  const keep = new Set();
+  for (const idx of changedIndices) {
+    const start = Math.max(0, idx - 2);
+    const end = Math.min(annotated.length - 1, idx + 2);
+    for (let k = start; k <= end; k++) keep.add(k);
+  }
+
+  const output = [];
+  let prevIdx = -1;
+  for (let i = 0; i < annotated.length; i++) {
+    if (!keep.has(i)) continue;
+    if (prevIdx !== -1 && i > prevIdx + 1) {
+      output.push('...');
+    }
+    const prefix = annotated[i].kind === ' ' ? '  ' : `${annotated[i].kind} `;
+    output.push(prefix + annotated[i].line);
+    prevIdx = i;
+  }
+  return output;
+}
+
+/** Find Lowest Common Ancestor commit ID between two commits in the same repo. */
+function findLowestCommonAncestor(commits, commitIdA, commitIdB) {
+  const byId = new Map(commits.map((c) => [c.id, c]));
+
+  function getAncestorsWithDepth(startId) {
+    const depths = new Map();
+    const queue = [{ id: startId, depth: 0 }];
+    while (queue.length > 0) {
+      const { id, depth } = queue.shift();
+      if (!id || depths.has(id)) continue;
+      depths.set(id, depth);
+      const node = byId.get(id);
+      if (node) {
+        if (node.parent_id) queue.push({ id: node.parent_id, depth: depth + 1 });
+        if (node.merge_parent_id) queue.push({ id: node.merge_parent_id, depth: depth + 1 });
+      }
+    }
+    return depths;
+  }
+
+  const ancestorsA = getAncestorsWithDepth(commitIdA);
+  const ancestorsB = getAncestorsWithDepth(commitIdB);
+  let bestId = null;
+  let bestScore = Infinity;
+
+  for (const [id, depthA] of ancestorsA.entries()) {
+    if (ancestorsB.has(id)) {
+      const score = depthA + ancestorsB.get(id);
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = id;
+      }
+    }
+  }
+  return bestId;
+}
+
+async function getCommitFilesMap(db, commitId) {
+  if (!commitId) return new Map();
+  const res = await db
+    .prepare(
+      `SELECT f.id, f.filename, f.sha256
+       FROM commit_files cf
+       JOIN files f ON cf.file_id = f.id
+       WHERE cf.commit_id = ?`
+    )
+    .bind(commitId)
+    .all();
+  const map = new Map();
+  for (const row of res.results) {
+    map.set(row.filename, row);
+  }
+  return map;
+}
+
+async function ensureBranch(db, repoId, branchName) {
+  let branch = await db
+    .prepare('SELECT * FROM branches WHERE repo_id = ? AND name = ?')
+    .bind(repoId, branchName)
+    .first();
+
+  if (!branch) {
+    const latest = await db
+      .prepare(
+        'SELECT id FROM commits WHERE repo_id = ? ORDER BY created_at DESC, id DESC LIMIT 1'
+      )
+      .bind(repoId)
+      .first();
+    const inserted = await db
+      .prepare('INSERT INTO branches (repo_id, name, head_commit_id) VALUES (?, ?, ?)')
+      .bind(repoId, branchName, latest ? latest.id : null)
+      .run();
+    branch = {
+      id: inserted.meta.last_row_id,
+      repo_id: repoId,
+      name: branchName,
+      head_commit_id: latest ? latest.id : null,
+    };
+  }
+  return branch;
 }
 
 const app = new Hono();
@@ -117,14 +241,22 @@ app.post('/api/auth/demo/reset', requireAuth, async (c) => {
   }
 });
 
-// --- Protected Repository & Commit Routes ---
+// --- Protected Repository, Branch & Commit Routes ---
 
 app.get('/api/repos', requireAuth, async (c) => {
   try {
     const user = c.get('user');
-    const [reposRes, commitsRes, filesRes] = await Promise.all([
+    const [reposRes, branchesRes, commitsRes, filesRes] = await Promise.all([
       c.env.DB.prepare(
         'SELECT * FROM repositories WHERE owner_id = ? ORDER BY created_at DESC, id DESC'
+      )
+        .bind(user.id)
+        .all(),
+      c.env.DB.prepare(
+        `SELECT b.* FROM branches b
+         JOIN repositories r ON b.repo_id = r.id
+         WHERE r.owner_id = ?
+         ORDER BY CASE WHEN b.name = 'main' THEN 0 ELSE 1 END, b.created_at ASC, b.id ASC`
       )
         .bind(user.id)
         .all(),
@@ -142,7 +274,7 @@ app.get('/api/repos', requireAuth, async (c) => {
          JOIN files f ON cf.file_id = f.id
          JOIN repositories r ON f.repo_id = r.id
          WHERE r.owner_id = ?
-         ORDER BY f.id ASC`
+         ORDER BY f.filename ASC, f.id ASC`
       )
         .bind(user.id)
         .all(),
@@ -160,15 +292,38 @@ app.get('/api/repos', requireAuth, async (c) => {
       const list = commitsByRepo.get(commit.repo_id) || [];
       list.push({
         ...commit,
+        branch_name: commit.branch_name || 'main',
         files: filesByCommit.get(commit.id) || [],
       });
       commitsByRepo.set(commit.repo_id, list);
     }
 
-    const repos = reposRes.results.map((repo) => ({
-      ...repo,
-      commits: commitsByRepo.get(repo.id) || [],
-    }));
+    const branchesByRepo = new Map();
+    for (const branch of branchesRes.results) {
+      const list = branchesByRepo.get(branch.repo_id) || [];
+      list.push(branch);
+      branchesByRepo.set(branch.repo_id, list);
+    }
+
+    const repos = reposRes.results.map((repo) => {
+      const repoCommits = commitsByRepo.get(repo.id) || [];
+      let repoBranches = branchesByRepo.get(repo.id) || [];
+      if (repoBranches.length === 0) {
+        repoBranches = [
+          {
+            id: 0,
+            repo_id: repo.id,
+            name: 'main',
+            head_commit_id: repoCommits[0]?.id || null,
+          },
+        ];
+      }
+      return {
+        ...repo,
+        branches: repoBranches,
+        commits: repoCommits,
+      };
+    });
 
     return c.json(repos);
   } catch (err) {
@@ -190,11 +345,22 @@ app.post('/api/repos', requireAuth, async (c) => {
       .bind(name.trim(), description || '', language || '', user.id)
       .run();
 
+    const repoId = insertRes.meta.last_row_id;
+    const branchRes = await c.env.DB.prepare(
+      'INSERT INTO branches (repo_id, name, head_commit_id) VALUES (?, ?, NULL)'
+    )
+      .bind(repoId, 'main')
+      .run();
+
     const repo = await c.env.DB.prepare('SELECT * FROM repositories WHERE id = ?')
-      .bind(insertRes.meta.last_row_id)
+      .bind(repoId)
       .first();
 
-    return c.json({ ...repo, commits: [] });
+    return c.json({
+      ...repo,
+      branches: [{ id: branchRes.meta.last_row_id, repo_id: repoId, name: 'main', head_commit_id: null }],
+      commits: [],
+    });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
@@ -213,28 +379,255 @@ app.delete('/api/repos/:id', requireAuth, async (c) => {
   }
 });
 
-app.post('/api/commits', requireAuth, async (c) => {
+app.post('/api/repos/:id/branches', requireAuth, async (c) => {
   try {
     const user = c.get('user');
-    const { repo_id, message } = await c.req.json();
+    const repoId = Number(c.req.param('id'));
+    const { name, from_branch = 'main' } = await c.req.json();
+    const branchName = (name || '').trim();
+
+    if (!BRANCH_NAME_RE.test(branchName)) {
+      return c.json(
+        { error: 'Branch name must be 1-64 chars (letters, numbers, ., _, /, -)' },
+        400
+      );
+    }
+
     const repo = await c.env.DB.prepare(
       'SELECT id FROM repositories WHERE id = ? AND owner_id = ?'
     )
-      .bind(Number(repo_id), user.id)
+      .bind(repoId, user.id)
       .first();
 
     if (!repo) {
       return c.json({ error: 'Repository not found' }, 404);
     }
 
-    const insertRes = await c.env.DB.prepare(
-      'INSERT INTO commits (repo_id, message) VALUES (?, ?)'
+    const existing = await c.env.DB.prepare(
+      'SELECT id FROM branches WHERE repo_id = ? AND name = ?'
     )
-      .bind(repo.id, message)
+      .bind(repoId, branchName)
+      .first();
+    if (existing) {
+      return c.json({ error: `Branch "${branchName}" already exists` }, 409);
+    }
+
+    const baseBranch = await c.env.DB.prepare(
+      'SELECT head_commit_id FROM branches WHERE repo_id = ? AND name = ?'
+    )
+      .bind(repoId, from_branch)
+      .first();
+
+    const headCommitId = baseBranch ? baseBranch.head_commit_id : null;
+    const insertRes = await c.env.DB.prepare(
+      'INSERT INTO branches (repo_id, name, head_commit_id) VALUES (?, ?, ?)'
+    )
+      .bind(repoId, branchName, headCommitId)
+      .run();
+
+    const created = await c.env.DB.prepare('SELECT * FROM branches WHERE id = ?')
+      .bind(insertRes.meta.last_row_id)
+      .first();
+
+    return c.json(created);
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post('/api/repos/:id/merge', requireAuth, async (c) => {
+  try {
+    const user = c.get('user');
+    const repoId = Number(c.req.param('id'));
+    const { source_branch, target_branch = 'main' } = await c.req.json();
+
+    if (!source_branch || !target_branch || source_branch === target_branch) {
+      return c.json({ error: 'Select two distinct branches to merge' }, 400);
+    }
+
+    const repo = await c.env.DB.prepare(
+      'SELECT id FROM repositories WHERE id = ? AND owner_id = ?'
+    )
+      .bind(repoId, user.id)
+      .first();
+    if (!repo) {
+      return c.json({ error: 'Repository not found' }, 404);
+    }
+
+    const [source, target] = await Promise.all([
+      c.env.DB.prepare('SELECT * FROM branches WHERE repo_id = ? AND name = ?')
+        .bind(repoId, source_branch)
+        .first(),
+      c.env.DB.prepare('SELECT * FROM branches WHERE repo_id = ? AND name = ?')
+        .bind(repoId, target_branch)
+        .first(),
+    ]);
+
+    if (!source || !target) {
+      return c.json({ error: 'Source or target branch not found' }, 404);
+    }
+    if (!source.head_commit_id) {
+      return c.json({ error: `Branch "${source_branch}" has no commits to merge` }, 400);
+    }
+    if (source.head_commit_id === target.head_commit_id) {
+      return c.json({ error: 'Branches are already at the same commit' }, 400);
+    }
+
+    const allCommitsRes = await c.env.DB.prepare(
+      'SELECT id, parent_id, merge_parent_id FROM commits WHERE repo_id = ?'
+    )
+      .bind(repoId)
+      .all();
+
+    const lcaId = target.head_commit_id
+      ? findLowestCommonAncestor(allCommitsRes.results, target.head_commit_id, source.head_commit_id)
+      : null;
+
+    const [baseMap, targetMap, sourceMap] = await Promise.all([
+      getCommitFilesMap(c.env.DB, lcaId),
+      getCommitFilesMap(c.env.DB, target.head_commit_id),
+      getCommitFilesMap(c.env.DB, source.head_commit_id),
+    ]);
+
+    const allNames = new Set([...baseMap.keys(), ...targetMap.keys(), ...sourceMap.keys()]);
+    const mergedFileIds = [];
+
+    for (const filename of allNames) {
+      const baseFile = baseMap.get(filename);
+      const targetFile = targetMap.get(filename);
+      const sourceFile = sourceMap.get(filename);
+
+      const sourceChanged =
+        (baseFile?.sha256 || null) !== (sourceFile?.sha256 || null);
+      const targetChanged =
+        (baseFile?.sha256 || null) !== (targetFile?.sha256 || null);
+
+      let chosen = targetFile;
+      if (sourceChanged && !targetChanged) {
+        chosen = sourceFile;
+      } else if (sourceChanged && targetChanged) {
+        chosen = sourceFile || targetFile;
+      }
+
+      if (chosen) {
+        mergedFileIds.push(chosen.id);
+      }
+    }
+
+    const mergeMessage = `Merge branch '${source_branch}' into ${target_branch}`;
+    const commitInsert = await c.env.DB.prepare(
+      `INSERT INTO commits (repo_id, message, branch_name, parent_id, merge_parent_id)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+      .bind(repoId, mergeMessage, target_branch, target.head_commit_id, source.head_commit_id)
+      .run();
+
+    const mergeCommitId = commitInsert.meta.last_row_id;
+
+    if (mergedFileIds.length > 0) {
+      await c.env.DB.batch(
+        mergedFileIds.map((fileId) =>
+          c.env.DB.prepare('INSERT INTO commit_files (commit_id, file_id) VALUES (?, ?)').bind(
+            mergeCommitId,
+            fileId
+          )
+        )
+      );
+    }
+
+    await c.env.DB.prepare('UPDATE branches SET head_commit_id = ? WHERE id = ?')
+      .bind(mergeCommitId, target.id)
       .run();
 
     const commit = await c.env.DB.prepare('SELECT * FROM commits WHERE id = ?')
-      .bind(insertRes.meta.last_row_id)
+      .bind(mergeCommitId)
+      .first();
+
+    return c.json({ commit, merged_files_count: mergedFileIds.length });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post('/api/commits', requireAuth, async (c) => {
+  try {
+    const user = c.get('user');
+    const { repo_id, message, branch_name = 'main', inline_files = [] } = await c.req.json();
+    const repoId = Number(repo_id);
+
+    if (!message || !message.trim()) {
+      return c.json({ error: 'Commit message is required' }, 400);
+    }
+
+    const repo = await c.env.DB.prepare(
+      'SELECT id FROM repositories WHERE id = ? AND owner_id = ?'
+    )
+      .bind(repoId, user.id)
+      .first();
+
+    if (!repo) {
+      return c.json({ error: 'Repository not found' }, 404);
+    }
+
+    for (const item of inline_files) {
+      const filename = (item.filename || '').trim();
+      if (!filename) {
+        return c.json({ error: 'Each inline file must have a filename' }, 400);
+      }
+      const byteLen = textEncoder.encode(item.content || '').length;
+      if (byteLen > MAX_FILE_BYTES) {
+        return c.json({ error: `File "${filename}" exceeds 1.5 MB free database limit` }, 413);
+      }
+    }
+
+    const branch = await ensureBranch(c.env.DB, repoId, branch_name);
+    const parentId = branch.head_commit_id || null;
+
+    const insertRes = await c.env.DB.prepare(
+      'INSERT INTO commits (repo_id, message, branch_name, parent_id) VALUES (?, ?, ?, ?)'
+    )
+      .bind(repoId, message.trim(), branch.name, parentId)
+      .run();
+
+    const commitId = insertRes.meta.last_row_id;
+
+    // Carry forward parent commit's snapshot, replacing any filenames overridden by inline_files
+    const inheritedMap = await getCommitFilesMap(c.env.DB, parentId);
+    for (const item of inline_files) {
+      inheritedMap.delete(item.filename.trim());
+    }
+
+    const commitFileLinks = Array.from(inheritedMap.values()).map((f) => f.id);
+
+    for (const item of inline_files) {
+      const filename = item.filename.trim();
+      const bytes = textEncoder.encode(item.content ?? '');
+      const hash = await sha256Hex(bytes);
+      const fileRes = await c.env.DB.prepare(
+        'INSERT INTO files (repo_id, filename, content_type, sha256, content) VALUES (?, ?, ?, ?, ?)'
+      )
+        .bind(repoId, filename, 'text/plain; charset=utf-8', hash, bytes)
+        .run();
+      commitFileLinks.push(fileRes.meta.last_row_id);
+    }
+
+    if (commitFileLinks.length > 0) {
+      await c.env.DB.batch(
+        commitFileLinks.map((fileId) =>
+          c.env.DB.prepare('INSERT INTO commit_files (commit_id, file_id) VALUES (?, ?)').bind(
+            commitId,
+            fileId
+          )
+        )
+      );
+    }
+
+    await c.env.DB.prepare('UPDATE branches SET head_commit_id = ? WHERE id = ?')
+      .bind(commitId, branch.id)
+      .run();
+
+    const commit = await c.env.DB.prepare('SELECT * FROM commits WHERE id = ?')
+      .bind(commitId)
       .first();
 
     return c.json(commit);
@@ -247,16 +640,23 @@ app.post('/api/commits/:commitId/files', requireAuth, async (c) => {
   try {
     const user = c.get('user');
     const commitId = Number(c.req.param('commitId'));
-    const body = await c.req.parseBody();
-    const repoId = Number(body.repo_id);
-    const file = body.file;
+    const body = await c.req.parseBody({ all: true });
+    const repoIdRaw = Array.isArray(body.repo_id) ? body.repo_id[0] : body.repo_id;
+    const repoId = Number(repoIdRaw);
 
-    if (!(file instanceof File)) {
+    const rawFiles = body.files ?? body.file;
+    const uploadedFiles = (Array.isArray(rawFiles) ? rawFiles : [rawFiles]).filter(
+      (f) => f instanceof File
+    );
+
+    if (uploadedFiles.length === 0) {
       return c.json({ error: 'No file uploaded' }, 400);
     }
 
-    if (file.size > MAX_FILE_BYTES) {
-      return c.json({ error: 'File exceeds 1.5 MB free database limit' }, 413);
+    for (const file of uploadedFiles) {
+      if (file.size > MAX_FILE_BYTES) {
+        return c.json({ error: `File "${file.name}" exceeds 1.5 MB free database limit` }, 413);
+      }
     }
 
     const commit = await c.env.DB.prepare(
@@ -271,23 +671,42 @@ app.post('/api/commits/:commitId/files', requireAuth, async (c) => {
       return c.json({ error: 'Commit not found' }, 404);
     }
 
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const hash = await sha256Hex(bytes);
-    const contentType = file.type || 'application/octet-stream';
+    const existingMap = await getCommitFilesMap(c.env.DB, commitId);
+    const savedIds = [];
 
-    const fileRes = await c.env.DB.prepare(
-      'INSERT INTO files (repo_id, filename, content_type, sha256, content) VALUES (?, ?, ?, ?, ?)'
-    )
-      .bind(repoId, file.name, contentType, hash, bytes)
-      .run();
+    for (const file of uploadedFiles) {
+      const existing = existingMap.get(file.name);
+      if (existing) {
+        await c.env.DB.prepare(
+          'DELETE FROM commit_files WHERE commit_id = ? AND file_id = ?'
+        )
+          .bind(commitId, existing.id)
+          .run();
+      }
 
-    const fileId = fileRes.meta.last_row_id;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const hash = await sha256Hex(bytes);
+      const contentType = file.type || 'application/octet-stream';
 
-    await c.env.DB.prepare('INSERT INTO commit_files (commit_id, file_id) VALUES (?, ?)')
-      .bind(commitId, fileId)
-      .run();
+      const fileRes = await c.env.DB.prepare(
+        'INSERT INTO files (repo_id, filename, content_type, sha256, content) VALUES (?, ?, ?, ?, ?)'
+      )
+        .bind(repoId, file.name, contentType, hash, bytes)
+        .run();
 
-    return c.json({ message: 'File snapshotted successfully', fileId });
+      const fileId = fileRes.meta.last_row_id;
+      await c.env.DB.prepare('INSERT INTO commit_files (commit_id, file_id) VALUES (?, ?)')
+        .bind(commitId, fileId)
+        .run();
+
+      savedIds.push(fileId);
+    }
+
+    return c.json({
+      message: 'File snapshotted successfully',
+      fileId: savedIds[0],
+      fileIds: savedIds,
+    });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
@@ -374,18 +793,7 @@ app.get('/api/compare/:commitA/:commitB', requireAuth, async (c) => {
         } else {
           const textA = textDecoder.decode(toUint8Array(fileA.content));
           const textB = textDecoder.decode(toUint8Array(fileB.content));
-          const diffResult = diffLines(textA, textB);
-
-          const formattedDiff = [];
-          for (const part of diffResult) {
-            if (part.added || part.removed) {
-              const prefix = part.added ? '+ ' : '- ';
-              for (const line of part.value.split('\n')) {
-                if (line) formattedDiff.push(prefix + line);
-              }
-            }
-          }
-          modified.push({ filename, diff: formattedDiff });
+          modified.push({ filename, diff: formatContextDiff(textA, textB) });
         }
       }
     }

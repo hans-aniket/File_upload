@@ -21,7 +21,19 @@ CREATE TABLE IF NOT EXISTS commits (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   repo_id INTEGER NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
   message TEXT NOT NULL,
+  branch_name TEXT NOT NULL DEFAULT 'main',
+  parent_id INTEGER REFERENCES commits(id) ON DELETE SET NULL,
+  merge_parent_id INTEGER REFERENCES commits(id) ON DELETE SET NULL,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS branches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo_id INTEGER NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  head_commit_id INTEGER REFERENCES commits(id) ON DELETE SET NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(repo_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS files (
@@ -42,4 +54,5 @@ CREATE TABLE IF NOT EXISTS commit_files (
 
 CREATE INDEX IF NOT EXISTS idx_repos_owner ON repositories(owner_id);
 CREATE INDEX IF NOT EXISTS idx_commits_repo ON commits(repo_id);
+CREATE INDEX IF NOT EXISTS idx_branches_repo ON branches(repo_id);
 CREATE INDEX IF NOT EXISTS idx_files_repo ON files(repo_id);

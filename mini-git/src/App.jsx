@@ -16,13 +16,28 @@ export default function App() {
   const [isCreating, setIsCreating] = useState(false);
   const [isSettings, setIsSettings] = useState(false);
   const [repos, setRepos] = useState([]);
+  const [loadingRepos, setLoadingRepos] = useState(false);
+  const [appError, setAppError] = useState(null);
+
+  const refreshRepos = async (keepActiveRepoId = null) => {
+    const res = await authFetch(`${API_BASE}/repos`);
+    const updatedRepos = await res.json();
+    if (!res.ok) throw new Error(updatedRepos.error || 'Failed to load repositories');
+    setRepos(updatedRepos);
+    if (keepActiveRepoId) {
+      const updated = updatedRepos.find((r) => r.id === keepActiveRepoId) || null;
+      setActiveRepo(updated);
+    }
+    return updatedRepos;
+  };
 
   useEffect(() => {
     if (token) {
-      authFetch(`${API_BASE}/repos`)
-        .then(res => res.json())
-        .then(data => setRepos(data))
-        .catch(err => console.error(err));
+      setLoadingRepos(true);
+      setAppError(null);
+      refreshRepos()
+        .catch((err) => setAppError(err.message))
+        .finally(() => setLoadingRepos(false));
     }
   }, [token]);
 
@@ -48,73 +63,95 @@ export default function App() {
     const resetRes = await authFetch(`${API_BASE}/auth/demo/reset`, { method: 'POST' });
     const resetData = await resetRes.json();
     if (!resetRes.ok) throw new Error(resetData.error || 'Failed to reset demo data');
-
-    const reposRes = await authFetch(`${API_BASE}/repos`);
-    const updatedRepos = await reposRes.json();
-    setRepos(updatedRepos);
+    await refreshRepos();
     setActiveRepo(null);
   };
 
   const handleAddRepo = async (newRepo) => {
     try {
+      setAppError(null);
       const response = await authFetch(`${API_BASE}/repos`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newRepo)
+        body: JSON.stringify(newRepo),
       });
       const savedRepo = await response.json();
+      if (!response.ok) throw new Error(savedRepo.error || 'Failed to create repository');
       setRepos([savedRepo, ...repos]);
       setIsCreating(false);
+      setActiveRepo(savedRepo);
     } catch (err) {
-      console.error(err);
+      setAppError(err.message);
     }
   };
 
-  const handleAddCommit = async (repoId, commitMessage, selectedFile) => {
-    try {
-      const commitRes = await authFetch(`${API_BASE}/commits`, {
+  const handleAddCommit = async (repoId, commitMessage, { branchName = 'main', files = [], inlineFiles = [] } = {}) => {
+    const commitRes = await authFetch(`${API_BASE}/commits`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        repo_id: repoId,
+        message: commitMessage,
+        branch_name: branchName,
+        inline_files: inlineFiles,
+      }),
+    });
+    const savedCommit = await commitRes.json();
+    if (!commitRes.ok) throw new Error(savedCommit.error || 'Failed to create commit');
+
+    if (files.length > 0) {
+      const formData = new FormData();
+      formData.append('repo_id', repoId);
+      for (const file of files) {
+        formData.append('files', file);
+      }
+
+      const uploadRes = await authFetch(`${API_BASE}/commits/${savedCommit.id}/files`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repo_id: repoId, message: commitMessage })
+        body: formData,
       });
-      const savedCommit = await commitRes.json();
-
-      if (selectedFile) {
-        const formData = new FormData();
-        formData.append('repo_id', repoId);
-        formData.append('file', selectedFile);
-
-        await authFetch(`${API_BASE}/commits/${savedCommit.id}/files`, {
-          method: 'POST',
-          body: formData
-        });
-      }
-
-      const reposRes = await authFetch(`${API_BASE}/repos`);
-      const updatedRepos = await reposRes.json();
-      
-      setRepos(updatedRepos);
-      if (activeRepo) {
-        const updatedActiveRepo = updatedRepos.find(r => r.id === activeRepo.id);
-        setActiveRepo(updatedActiveRepo);
-      }
-      
-    } catch (err) {
-      console.error(err);
+      const uploadData = await uploadRes.json();
+      if (!uploadRes.ok) throw new Error(uploadData.error || 'Failed to upload files');
     }
+
+    await refreshRepos(repoId);
   };
 
+  const handleCreateBranch = async (repoId, name, fromBranch) => {
+    const res = await authFetch(`${API_BASE}/repos/${repoId}/branches`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, from_branch: fromBranch }),
+    });
+    const created = await res.json();
+    if (!res.ok) throw new Error(created.error || 'Failed to create branch');
+    await refreshRepos(repoId);
+    return created;
+  };
+
+  const handleMergeBranch = async (repoId, sourceBranch, targetBranch) => {
+    const res = await authFetch(`${API_BASE}/repos/${repoId}/merge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source_branch: sourceBranch, target_branch: targetBranch }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to merge branch');
+    await refreshRepos(repoId);
+    return data;
+  };
 
   const handleDeleteRepo = async (repoId) => {
     try {
-      await authFetch(`${API_BASE}/repos/${repoId}`, { method: 'DELETE' });
-      setRepos(repos.filter(repo => repo.id !== repoId));
-      
+      setAppError(null);
+      const res = await authFetch(`${API_BASE}/repos/${repoId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Failed to delete repository');
+      setRepos(repos.filter((repo) => repo.id !== repoId));
       if (activeRepo && activeRepo.id === repoId) {
         handleNavigateHome();
       }
     } catch (err) {
-      console.error(err);
+      setAppError(err.message);
     }
   };
 
@@ -128,21 +165,34 @@ export default function App() {
 
   return (
     <div className="app-container">
-      <Sidebar 
+      <Sidebar
         activeView={isSettings ? 'settings' : 'repos'}
-        onNavigateHome={handleNavigateHome} 
-        onCreateClick={handleOpenCreate} 
+        onNavigateHome={handleNavigateHome}
+        onCreateClick={handleOpenCreate}
         onSettingsClick={handleOpenSettings}
         onLogout={logout}
       />
       <main className="workspace">
         <div className="workspace-content">
-          {isCreating ? (
+          {appError && <div className="alert-error">{appError}</div>}
+          {loadingRepos && repos.length === 0 ? (
+            <div className="gh-card" style={{ padding: '40px', textAlign: 'center', color: 'var(--gh-text-secondary)' }}>
+              Loading repositories...
+            </div>
+          ) : isCreating ? (
             <NewRepoForm onAddRepo={handleAddRepo} onCancel={handleNavigateHome} />
           ) : isSettings ? (
             <Settings repoCount={repos.length} onResetDemo={handleResetDemo} onLogout={logout} />
           ) : activeRepo ? (
-            <RepoDetail repo={activeRepo} onAddCommit={handleAddCommit} onDeleteRepo={handleDeleteRepo} />
+            <RepoDetail
+              key={activeRepo.id}
+              repo={activeRepo}
+              onBack={handleNavigateHome}
+              onAddCommit={handleAddCommit}
+              onCreateBranch={handleCreateBranch}
+              onMergeBranch={handleMergeBranch}
+              onDeleteRepo={handleDeleteRepo}
+            />
           ) : (
             <RepoList repos={repos} onSelectRepo={setActiveRepo} />
           )}
