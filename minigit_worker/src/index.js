@@ -746,6 +746,65 @@ app.get('/api/files/:id', requireAuth, async (c) => {
   }
 });
 
+app.get('/api/repos/:id/files/history', requireAuth, async (c) => {
+  try {
+    const user = c.get('user');
+    const repoId = Number(c.req.param('id'));
+    const filename = (c.req.query('filename') || '').trim();
+
+    if (!filename) {
+      return c.json({ error: 'filename query parameter is required' }, 400);
+    }
+
+    const repo = await c.env.DB.prepare(
+      'SELECT id FROM repositories WHERE id = ? AND owner_id = ?'
+    )
+      .bind(repoId, user.id)
+      .first();
+
+    if (!repo) {
+      return c.json({ error: 'Repository not found' }, 404);
+    }
+
+    const rowsRes = await c.env.DB.prepare(
+      `SELECT c.id AS commit_id, c.message, c.branch_name, c.parent_id, c.merge_parent_id, c.created_at,
+              f.id AS file_id, f.filename, f.sha256, f.content
+       FROM commits c
+       JOIN commit_files cf ON c.id = cf.commit_id
+       JOIN files f ON cf.file_id = f.id
+       WHERE c.repo_id = ? AND f.filename = ?
+       ORDER BY c.created_at ASC, c.id ASC`
+    )
+      .bind(repoId, filename)
+      .all();
+
+    const ext = filename.split('.').pop().toLowerCase();
+    const isBinary = BINARY_EXTS.has(ext);
+    const shaByCommitId = new Map(rowsRes.results.map((r) => [r.commit_id, r.sha256]));
+
+    const versions = rowsRes.results.map((row) => {
+      const parentSha = row.parent_id ? shaByCommitId.get(row.parent_id) : null;
+      const changed = !parentSha || parentSha !== row.sha256;
+      return {
+        commit_id: row.commit_id,
+        message: row.message,
+        branch_name: row.branch_name || 'main',
+        parent_id: row.parent_id,
+        merge_parent_id: row.merge_parent_id,
+        created_at: row.created_at,
+        file_id: row.file_id,
+        sha256: row.sha256,
+        changed,
+        content: isBinary ? null : textDecoder.decode(toUint8Array(row.content)),
+      };
+    });
+
+    return c.json({ filename, binary: isBinary, versions });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
 app.get('/api/compare/:commitA/:commitB', requireAuth, async (c) => {
   try {
     const user = c.get('user');

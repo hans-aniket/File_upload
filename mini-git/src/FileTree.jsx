@@ -86,6 +86,7 @@ export default function FileTree({
   onLoadFilePreview,
   preview,
   onEditFile,
+  onOpenEvolution,
   onDownloadFile,
 }) {
   const [collapsed, setCollapsed] = useState(() => new Set());
@@ -160,16 +161,26 @@ export default function FileTree({
             style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}
           >
             <strong style={{ fontSize: '14px', fontFamily: 'monospace' }}>{preview.filename}</strong>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {!BINARY_EXTS.has(preview.filename.split('.').pop().toLowerCase()) && (
-                <button
-                  type="button"
-                  onClick={() => onEditFile(preview.fileId, preview.filename)}
-                  className="btn btn-outline"
-                  style={{ padding: '3px 10px', fontSize: '12px' }}
-                >
-                  Edit &amp; Commit
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenEvolution(preview.filename)}
+                    className="btn btn-outline"
+                    style={{ padding: '3px 10px', fontSize: '12px' }}
+                  >
+                    Evolution
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onEditFile(preview.fileId, preview.filename)}
+                    className="btn btn-outline"
+                    style={{ padding: '3px 10px', fontSize: '12px' }}
+                  >
+                    Edit &amp; Commit
+                  </button>
+                </>
               )}
               <a
                 href="#"

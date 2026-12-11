@@ -4,6 +4,7 @@ import DiffViewer from './DiffViewer';
 import CommitGraph from './CommitGraph';
 import CodeBlock from './CodeBlock';
 import FileTree from './FileTree';
+import FileEvolution from './FileEvolution.jsx';
 import { downloadCommitAsZip } from './fileUtils';
 import { API_BASE } from './api';
 
@@ -41,10 +42,12 @@ export default function RepoDetail({
   const [actionSuccess, setActionSuccess] = useState(null);
 
   const [viewingFile, setViewingFile] = useState(null);
+  const [evolutionFile, setEvolutionFile] = useState(null);
   const [selectedCommits, setSelectedCommits] = useState([]);
   const [compareCommits, setCompareCommits] = useState(null);
   const { authFetch } = useContext(AuthContext);
   const commitFormRef = useRef(null);
+  const evolutionRef = useRef(null);
 
   const currentBranchObj = branches.find((b) => b.name === activeBranch) || branches[0];
   const currentBranch = currentBranchObj.name;
@@ -183,6 +186,25 @@ export default function RepoDetail({
     } catch (err) {
       setActionError(err.message || 'Could not load file into editor');
     }
+  };
+
+  const handleOpenEvolution = (filename) => {
+    setEvolutionFile(filename);
+    setTimeout(() => {
+      evolutionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  };
+
+  const handleRestoreFromEvolution = (filename, content, sourceCommitId) => {
+    setEvolutionFile(null);
+    setActiveTab('commits');
+    setCommitMode('editor');
+    setInlineFilename(filename);
+    setInlineContent(content);
+    setMessage(`Restore ${filename} from commit #${sourceCommitId}`);
+    setTimeout(() => {
+      commitFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
   };
 
   const handleDownloadFile = async (e, fileId, filename) => {
@@ -403,6 +425,17 @@ export default function RepoDetail({
         </button>
       </div>
 
+      {evolutionFile && (
+        <div ref={evolutionRef}>
+          <FileEvolution
+            repoId={repo.id}
+            filename={evolutionFile}
+            onClose={() => setEvolutionFile(null)}
+            onRestoreVersion={handleRestoreFromEvolution}
+          />
+        </div>
+      )}
+
       {activeTab === 'files' ? (
         <FileTree
           branchName={currentBranch}
@@ -412,6 +445,7 @@ export default function RepoDetail({
           onLoadFilePreview={handleViewFile}
           preview={viewingFile}
           onEditFile={handleEditInBrowser}
+          onOpenEvolution={handleOpenEvolution}
           onDownloadFile={handleDownloadFile}
         />
       ) : (
@@ -567,14 +601,24 @@ export default function RepoDetail({
                                         {viewingFile && viewingFile.fileId === f.id && viewingFile.commitId === commit.id ? 'Close' : 'View'}
                                       </button>
                                       {!isBinary && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleEditInBrowser(f.id, f.filename)}
-                                          className="btn btn-outline"
-                                          style={{ padding: '3px 10px', fontSize: '12px' }}
-                                        >
-                                          Edit &amp; Commit
-                                        </button>
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleOpenEvolution(f.filename)}
+                                            className="btn btn-outline"
+                                            style={{ padding: '3px 10px', fontSize: '12px' }}
+                                          >
+                                            Evolution
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleEditInBrowser(f.id, f.filename)}
+                                            className="btn btn-outline"
+                                            style={{ padding: '3px 10px', fontSize: '12px' }}
+                                          >
+                                            Edit &amp; Commit
+                                          </button>
+                                        </>
                                       )}
                                       <a
                                         href="#"

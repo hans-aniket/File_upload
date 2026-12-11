@@ -206,10 +206,57 @@ import { createSnapshot } from './index.js';
   ).meta.last_row_id;
   await linkCommitFiles(db, r1c4, [r1c2Index, r1c2Diff, r1c3Readme]);
 
+  // Commit 5 on main: refine createSnapshot validation & exports (gives index.js 3 distinct revisions)
+  const r1c5Index = await insertFile(
+    db,
+    repo1Id,
+    'index.js',
+    `import { hashContent, compareSnapshots } from './diff.js';
+
+const MAX_FILES = 100;
+
+export async function createSnapshot(files = []) {
+  if (files.length > MAX_FILES) {
+    throw new Error(\`Snapshot exceeds \${MAX_FILES} files\`);
+  }
+  const timestamp = new Date().toISOString();
+  const hashed = await Promise.all(
+    files.map(async (f) => ({
+      name: f.name,
+      size: f.body.length,
+      hash: await hashContent(f.body),
+    }))
+  );
+  return {
+    timestamp,
+    count: hashed.length,
+    files: hashed,
+  };
+}
+
+export { compareSnapshots };
+`
+  );
+  const r1c5 = (
+    await db
+      .prepare(
+        'INSERT INTO commits (repo_id, message, branch_name, parent_id, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(
+        repo1Id,
+        'Validate file limits and include byte sizes in snapshot',
+        'main',
+        r1c4,
+        '2026-12-05 10:10:00'
+      )
+      .run()
+  ).meta.last_row_id;
+  await linkCommitFiles(db, r1c5, [r1c5Index, r1c2Diff, r1c3Readme]);
+
   await db.batch([
     db
       .prepare('INSERT INTO branches (repo_id, name, head_commit_id) VALUES (?, ?, ?)')
-      .bind(repo1Id, 'main', r1c4),
+      .bind(repo1Id, 'main', r1c5),
     db
       .prepare('INSERT INTO branches (repo_id, name, head_commit_id) VALUES (?, ?, ?)')
       .bind(repo1Id, 'feature/hashing', r1c2),
