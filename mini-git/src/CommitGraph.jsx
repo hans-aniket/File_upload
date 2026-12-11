@@ -36,11 +36,11 @@ export default function CommitGraph({ commits, theme = 'dark' }) {
                 <span style={{ fontSize: '10px', fontWeight: 700, color, fontFamily: 'var(--font-mono)' }}>
                   {branch}
                 </span>
-                <span style={{ fontSize: '10px', color: isDark ? '#7d8590' : '#6b7280', fontFamily: 'var(--font-mono)' }}>
+                <span style={{ fontSize: '10px', color: '#71717a', fontFamily: 'var(--font-mono)' }}>
                   #{commit.id}
                 </span>
               </div>
-              <div style={{ fontWeight: 500, color: isDark ? '#e6edf3' : '#111827', lineHeight: 1.3 }}>
+              <div style={{ fontWeight: 500, color: isDark ? '#ededed' : '#09090b', lineHeight: 1.3 }}>
                 {commit.message.substring(0, 32)}
                 {commit.message.length > 32 ? '...' : ''}
               </div>
@@ -50,10 +50,10 @@ export default function CommitGraph({ commits, theme = 'dark' }) {
         position: { x: 24 + laneIdx * 215, y: 16 + index * 96 },
         type: 'default',
         style: {
-          background: isDark ? '#131822' : '#ffffff',
-          border: `1px solid ${isDark ? '#2e374a' : '#cbd2dc'}`,
+          background: isDark ? '#0a0a0a' : '#ffffff',
+          border: `1px solid ${isDark ? '#262626' : '#e4e4e7'}`,
           borderLeft: `3px solid ${color}`,
-          borderRadius: '5px',
+          borderRadius: '6px',
           width: 190,
           padding: '6px 8px',
         },
@@ -94,7 +94,7 @@ export default function CommitGraph({ commits, theme = 'dark' }) {
           label: 'merge',
           style: { stroke: mergeColor, strokeWidth: 1.8, strokeDasharray: '4 3' },
           labelStyle: { fontSize: 9.5, fill: mergeColor, fontWeight: 700 },
-          labelBgStyle: { fill: isDark ? '#0f131b' : '#ffffff', fillOpacity: 0.9 },
+          labelBgStyle: { fill: isDark ? '#050505' : '#ffffff', fillOpacity: 0.9 },
           animated: true,
         });
       }

@@ -1,6 +1,5 @@
 import { useState, useContext, useMemo, useRef, useEffect } from 'react';
 import {
-  ArrowLeft,
   GitBranch,
   GitMerge,
   GitCommitHorizontal,
@@ -32,7 +31,7 @@ import { API_BASE } from './api';
 export default function RepoDetail({
   repo,
   theme,
-  onBack,
+  onRegisterActions,
   onAddCommit,
   onCreateBranch,
   onMergeBranch,
@@ -366,22 +365,29 @@ export default function RepoDetail({
     }
   };
 
+  useEffect(() => {
+    if (!onRegisterActions) return;
+    onRegisterActions({
+      openFile: (file) => {
+        if (headCommit) handleViewFile(headCommit.id, file.id, file.filename);
+      },
+      openEvolution: (filename) => handleOpenEvolution(filename),
+      switchBranch: (branchName) => setActiveBranch(branchName),
+      openCommit: () => handleOpenCommitComposer('editor', '', '', ''),
+      openGraph: () => {
+        setCenterMode('graph');
+        setMobilePane('center');
+      },
+    });
+    return () => onRegisterActions(null);
+  });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
       {/* Top 40px Repo Toolbar */}
       <div className="topbar">
         <div className="topbar-group">
-          <button type="button" onClick={onBack} className="btn btn-ghost" style={{ padding: '0 6px' }}>
-            <ArrowLeft size={13} />
-            Repos
-          </button>
-          <span style={{ color: 'var(--text-muted)' }}>/</span>
-          <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>{repo.name}</strong>
-          <span className="pill mono">{repo.language || 'repo'}</span>
-
-          <span style={{ color: 'var(--border-strong)', margin: '0 2px' }}>|</span>
-
-          <GitBranch size={13} color="var(--accent-primary)" />
+          <GitBranch size={13} color="var(--text-primary)" />
           <select
             value={currentBranch}
             onChange={(e) => setActiveBranch(e.target.value)}
@@ -430,6 +436,8 @@ export default function RepoDetail({
               </button>
             </div>
           )}
+
+          <span className="pill mono">{repo.language || 'repo'}</span>
         </div>
 
         <div className="topbar-group">

@@ -1,5 +1,5 @@
 import { useState, useContext } from 'react';
-import { GitBranch, Play, LogIn, Sun, Moon, AlertCircle } from 'lucide-react';
+import { ArrowRight, Sun, Moon, AlertCircle } from 'lucide-react';
 import { AuthContext } from './AuthContext';
 import { API_BASE } from './api';
 
@@ -50,11 +50,12 @@ export default function Login({ onSwitchToSignup, theme, onToggleTheme }) {
       <div className="launcher-box">
         <div className="launcher-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <GitBranch size={16} color="var(--accent-primary)" />
-            <span className="mono" style={{ fontWeight: 700, fontSize: '13px', letterSpacing: '0.03em' }}>
-              MINI-GIT
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2L14 13H2L8 2Z" fill="currentColor" />
+            </svg>
+            <span className="mono" style={{ fontWeight: 700, fontSize: '13px' }}>
+              mini-git
             </span>
-            <span className="pill mono" style={{ fontSize: '10px' }}>EDGE</span>
           </div>
           <button
             type="button"
@@ -69,12 +70,12 @@ export default function Login({ onSwitchToSignup, theme, onToggleTheme }) {
         </div>
 
         <div className="launcher-body">
-          <div style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '15px', fontWeight: 600, marginBottom: '4px' }}>
-              Open Workspace
-            </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              Launch pre-seeded demo repos or authenticate below.
+          <div style={{ marginBottom: '18px' }}>
+            <h2 style={{ margin: '0 0 4px 0', fontSize: '17px', fontWeight: 600 }}>
+              Sign in to workspace
+            </h2>
+            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+              Open the pre-seeded demo or use your credentials.
             </div>
           </div>
 
@@ -83,20 +84,20 @@ export default function Login({ onSwitchToSignup, theme, onToggleTheme }) {
             onClick={handleDemoLogin}
             className="btn btn-primary btn-lg"
             disabled={loading}
-            style={{ width: '100%' }}
+            style={{ width: '100%', justifyContent: 'space-between', padding: '0 14px' }}
           >
-            <Play size={13} />
-            {loading ? 'Opening Workspace...' : 'Open Demo Workspace'}
+            <span>{loading ? 'Opening Demo...' : 'Continue with Demo Account'}</span>
+            <ArrowRight size={14} />
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '16px 0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '18px 0' }}>
             <div style={{ flex: 1, height: '1px', background: 'var(--border-hairline)' }} />
             <span className="mono" style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>OR</span>
             <div style={{ flex: 1, height: '1px', background: 'var(--border-hairline)' }} />
           </div>
 
           {error && (
-            <div className="banner-error" style={{ borderRadius: '5px', marginBottom: '12px', border: '1px solid var(--danger-border)' }}>
+            <div className="banner-error" style={{ borderRadius: '6px', marginBottom: '12px', border: '1px solid var(--danger-border)' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <AlertCircle size={14} />
                 {error}
@@ -108,7 +109,7 @@ export default function Login({ onSwitchToSignup, theme, onToggleTheme }) {
             <input
               type="text"
               className="input mono"
-              placeholder="username"
+              placeholder="Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -116,33 +117,32 @@ export default function Login({ onSwitchToSignup, theme, onToggleTheme }) {
             <input
               type="password"
               className="input mono"
-              placeholder="password"
+              placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
             <button type="submit" className="btn btn-lg" disabled={loading} style={{ width: '100%', marginTop: '2px' }}>
-              <LogIn size={13} />
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
 
-          <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--border-hairline)', display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-muted)' }}>
-            <span>No account yet?</span>
+          <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--border-hairline)', display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-muted)' }}>
+            <span>Need an account?</span>
             <button
               type="button"
               onClick={onSwitchToSignup}
               style={{
                 background: 'none',
                 border: 'none',
-                color: 'var(--accent-primary)',
+                color: 'var(--text-primary)',
                 cursor: 'pointer',
                 padding: 0,
                 fontWeight: 600,
                 fontSize: '12px',
               }}
             >
-              Register →
+              Sign up →
             </button>
           </div>
         </div>

@@ -1,14 +1,28 @@
-import { useState, useEffect, useContext, useCallback } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { useState, useEffect, useContext, useCallback, useMemo, useRef } from 'react';
+import {
+  AlertCircle,
+  FolderGit2,
+  FileCode2,
+  Plus,
+  Settings as SettingsIcon,
+  Sun,
+  Moon,
+  LogOut,
+  Edit3,
+  GitBranch,
+  History,
+} from 'lucide-react';
 import Sidebar from './Sidebar';
 import RepoList from './RepoList';
 import RepoDetail from './RepoDetail';
 import NewRepoForm from './NewRepoForm';
+import CommandPalette from './CommandPalette';
 import { AuthContext } from './AuthContext';
 import Login from './Login';
 import Signup from './Signup';
 import Settings from './Settings';
 import { API_BASE } from './api';
+import { isBinaryFilename } from './fileUtils';
 
 export default function App() {
   const { token, user, authFetch, logout } = useContext(AuthContext);
@@ -19,10 +33,11 @@ export default function App() {
   const [repos, setRepos] = useState([]);
   const [loadedToken, setLoadedToken] = useState(null);
   const [appError, setAppError] = useState(null);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const repoActionsRef = useRef(null);
 
   const loadingRepos = Boolean(token) && loadedToken !== token;
 
-  // Default to Dark precision mode for the desktop Git client look
   const [theme, setTheme] = useState(() => localStorage.getItem('minigit-theme') || 'dark');
 
   useEffect(() => {
@@ -30,9 +45,22 @@ export default function App() {
     localStorage.setItem('minigit-theme', theme);
   }, [theme]);
 
-  const toggleTheme = () => {
+  // Global Cmd+K / Ctrl+K shortcut for the Command Palette
+  useEffect(() => {
+    if (!token) return;
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [token]);
+
+  const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
+  }, []);
 
   const refreshRepos = useCallback(async (keepActiveRepoId = null) => {
     const res = await authFetch(`${API_BASE}/repos`);
@@ -73,23 +101,23 @@ export default function App() {
     };
   }, [token, authFetch]);
 
-  const handleNavigateHome = () => {
+  const handleNavigateHome = useCallback(() => {
     setActiveRepo(null);
     setIsCreating(false);
     setIsSettings(false);
-  };
+  }, []);
 
-  const handleOpenCreate = () => {
+  const handleOpenCreate = useCallback(() => {
     setActiveRepo(null);
     setIsSettings(false);
     setIsCreating(true);
-  };
+  }, []);
 
-  const handleOpenSettings = () => {
+  const handleOpenSettings = useCallback(() => {
     setActiveRepo(null);
     setIsCreating(false);
     setIsSettings(true);
-  };
+  }, []);
 
   const handleResetDemo = async () => {
     const resetRes = await authFetch(`${API_BASE}/auth/demo/reset`, { method: 'POST' });
@@ -187,6 +215,140 @@ export default function App() {
     }
   };
 
+  const handleCommandSelect = useCallback(
+    (item) => {
+      if (item.repoAction === 'openFile') repoActionsRef.current?.openFile(item.payload);
+      else if (item.repoAction === 'openEvolution') repoActionsRef.current?.openEvolution(item.payload);
+      else if (item.repoAction === 'switchBranch') repoActionsRef.current?.switchBranch(item.payload);
+      else if (item.repoAction === 'openCommit') repoActionsRef.current?.openCommit();
+      else if (item.repoAction === 'openGraph') repoActionsRef.current?.openGraph();
+    },
+    []
+  );
+
+  const commandItems = useMemo(() => {
+    const items = [];
+
+    if (activeRepo) {
+      const latestFiles = activeRepo.commits?.[0]?.files || [];
+      for (const f of latestFiles) {
+        items.push({
+          id: `file-${f.id}`,
+          group: 'Files',
+          label: f.filename,
+          hint: 'Open file',
+          mono: true,
+          icon: FileCode2,
+          repoAction: 'openFile',
+          payload: f,
+        });
+        if (!isBinaryFilename(f.filename)) {
+          items.push({
+            id: `evo-${f.id}`,
+            group: 'Evolution',
+            label: `Evolution: ${f.filename}`,
+            hint: 'Churn heatmap',
+            mono: true,
+            icon: History,
+            repoAction: 'openEvolution',
+            payload: f.filename,
+          });
+        }
+      }
+
+      for (const b of activeRepo.branches || []) {
+        items.push({
+          id: `branch-${b.name}`,
+          group: 'Branches',
+          label: `Switch branch: ${b.name}`,
+          hint: 'Branch',
+          icon: GitBranch,
+          repoAction: 'switchBranch',
+          payload: b.name,
+        });
+      }
+
+      items.push(
+        {
+          id: 'repo-new-commit',
+          group: 'Repo Actions',
+          label: 'New Commit (In-Browser Editor)',
+          hint: activeRepo.name,
+          icon: Edit3,
+          repoAction: 'openCommit',
+        },
+        {
+          id: 'repo-expand-graph',
+          group: 'Repo Actions',
+          label: 'Expand Branch & Merge Graph',
+          hint: activeRepo.name,
+          icon: GitBranch,
+          repoAction: 'openGraph',
+        }
+      );
+    }
+
+    for (const r of repos) {
+      items.push({
+        id: `repo-${r.id}`,
+        group: 'Repositories',
+        label: r.name,
+        hint: `${r.commits?.length || 0} commits`,
+        icon: FolderGit2,
+        onSelect: () => {
+          setIsCreating(false);
+          setIsSettings(false);
+          setActiveRepo(r);
+        },
+      });
+    }
+
+    items.push(
+      {
+        id: 'nav-repos',
+        group: 'Navigation',
+        label: 'Go to All Repositories',
+        hint: 'Home',
+        icon: FolderGit2,
+        onSelect: handleNavigateHome,
+      },
+      {
+        id: 'nav-create',
+        group: 'Navigation',
+        label: 'Create New Repository',
+        hint: 'New',
+        icon: Plus,
+        onSelect: handleOpenCreate,
+      },
+      {
+        id: 'nav-settings',
+        group: 'Navigation',
+        label: 'Open Settings',
+        hint: 'Preferences',
+        icon: SettingsIcon,
+        onSelect: handleOpenSettings,
+      },
+      {
+        id: 'nav-theme',
+        group: 'Navigation',
+        label: theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+        hint: 'Theme',
+        icon: theme === 'dark' ? Sun : Moon,
+        onSelect: toggleTheme,
+      },
+      {
+        id: 'nav-logout',
+        group: 'Navigation',
+        label: 'Sign Out',
+        hint: `@${user?.username || 'user'}`,
+        icon: LogOut,
+        onSelect: logout,
+      }
+    );
+
+    return items;
+  }, [activeRepo, repos, theme, user, handleNavigateHome, handleOpenCreate, handleOpenSettings, toggleTheme, logout]);
+
   if (!token) {
     return showSignup ? (
       <Signup
@@ -206,17 +368,21 @@ export default function App() {
   const activeView = isCreating ? 'create' : isSettings ? 'settings' : 'repos';
 
   return (
-    <div className="ide-shell">
+    <div className="geist-shell">
       <Sidebar
+        user={user}
+        activeRepo={activeRepo}
         activeView={activeView}
         theme={theme}
         onToggleTheme={toggleTheme}
         onNavigateHome={handleNavigateHome}
         onCreateClick={handleOpenCreate}
         onSettingsClick={handleOpenSettings}
+        onOpenCommandPalette={() => setCmdOpen(true)}
         onLogout={logout}
       />
-      <main className="ide-main">
+
+      <main className="geist-main">
         {appError && (
           <div className="banner-error">
             <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -243,7 +409,9 @@ export default function App() {
             key={activeRepo.id}
             repo={activeRepo}
             theme={theme}
-            onBack={handleNavigateHome}
+            onRegisterActions={(actions) => {
+              repoActionsRef.current = actions;
+            }}
             onAddCommit={handleAddCommit}
             onCreateBranch={handleCreateBranch}
             onMergeBranch={handleMergeBranch}
@@ -252,12 +420,18 @@ export default function App() {
         ) : (
           <RepoList
             repos={repos}
-            user={user}
             onSelectRepo={setActiveRepo}
             onCreateClick={handleOpenCreate}
           />
         )}
       </main>
+
+      <CommandPalette
+        isOpen={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        items={commandItems}
+        onSelectItem={handleCommandSelect}
+      />
     </div>
   );
 }

@@ -1,80 +1,129 @@
-import { FolderGit2, FolderPlus, Settings, LogOut, Sun, Moon, GitBranch } from 'lucide-react';
+import { Search, Settings, LogOut, Sun, Moon, Plus } from 'lucide-react';
 
 export default function Sidebar({
+  user,
+  activeRepo,
   activeView,
   theme,
   onToggleTheme,
   onNavigateHome,
   onCreateClick,
   onSettingsClick,
+  onOpenCommandPalette,
   onLogout,
 }) {
   return (
-    <aside className="activity-rail" aria-label="Workspace navigation">
-      <div className="rail-group">
+    <header className="geist-navbar">
+      <div className="geist-nav-group">
         <button
           type="button"
           onClick={onNavigateHome}
-          className="rail-btn"
-          style={{ color: 'var(--accent-primary)', marginBottom: '6px' }}
-          title="Mini-Git Workspace"
-          aria-label="Mini-Git Home"
+          className="btn btn-ghost"
+          style={{ padding: '0 6px', fontWeight: 700, fontSize: '13.5px', color: 'var(--text-primary)' }}
         >
-          <GitBranch size={19} />
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 2L14 13H2L8 2Z" fill="currentColor" />
+          </svg>
+          <span className="mono">mini-git</span>
         </button>
+
+        <span style={{ color: 'var(--border-strong)' }}>/</span>
 
         <button
           type="button"
           onClick={onNavigateHome}
-          className={`rail-btn ${activeView === 'repos' ? 'active' : ''}`}
-          title="Repositories"
-          aria-label="Repositories"
+          className="btn btn-ghost"
+          style={{
+            padding: '0 6px',
+            color: !activeRepo && activeView === 'repos' ? 'var(--text-primary)' : 'var(--text-muted)',
+            fontWeight: !activeRepo && activeView === 'repos' ? 600 : 500,
+          }}
         >
-          <FolderGit2 size={18} />
+          Repositories
+        </button>
+
+        {activeRepo && (
+          <>
+            <span style={{ color: 'var(--border-strong)' }}>/</span>
+            <span className="mono" style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '12.5px' }}>
+              {activeRepo.name}
+            </span>
+          </>
+        )}
+
+        {activeView === 'create' && (
+          <>
+            <span style={{ color: 'var(--border-strong)' }}>/</span>
+            <span style={{ fontWeight: 600, fontSize: '12.5px' }}>New</span>
+          </>
+        )}
+
+        {activeView === 'settings' && (
+          <>
+            <span style={{ color: 'var(--border-strong)' }}>/</span>
+            <span style={{ fontWeight: 600, fontSize: '12.5px' }}>Settings</span>
+          </>
+        )}
+      </div>
+
+      <div className="geist-nav-group">
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          className="cmd-trigger"
+          title="Open Command Palette (Ctrl+K / Cmd+K)"
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+            <Search size={13} />
+            <span>Search or command...</span>
+          </span>
+          <span className="kbd">⌘K</span>
         </button>
 
         <button
           type="button"
           onClick={onCreateClick}
-          className={`rail-btn ${activeView === 'create' ? 'active' : ''}`}
+          className="btn"
           title="New Repository"
-          aria-label="New Repository"
         >
-          <FolderPlus size={18} />
+          <Plus size={13} />
+          New
         </button>
 
         <button
           type="button"
           onClick={onSettingsClick}
-          className={`rail-btn ${activeView === 'settings' ? 'active' : ''}`}
+          className={`btn ${activeView === 'settings' ? 'btn-primary' : 'btn-ghost'}`}
           title="Settings"
           aria-label="Settings"
         >
-          <Settings size={18} />
+          <Settings size={14} />
         </button>
-      </div>
 
-      <div className="rail-group">
         <button
           type="button"
           onClick={onToggleTheme}
-          className="rail-btn"
+          className="btn btn-ghost"
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           aria-label="Toggle theme"
         >
-          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </button>
+
+        <span className="pill mono" title="Signed-in user">
+          @{user?.username || 'user'}
+        </span>
 
         <button
           type="button"
           onClick={onLogout}
-          className="rail-btn"
+          className="btn btn-ghost"
           title="Sign Out"
           aria-label="Sign Out"
         >
-          <LogOut size={17} />
+          <LogOut size={14} />
         </button>
       </div>
-    </aside>
+    </header>
   );
 }

@@ -1,5 +1,5 @@
 import { useState, useContext } from 'react';
-import { GitBranch, UserPlus, Sun, Moon, AlertCircle } from 'lucide-react';
+import { Sun, Moon, AlertCircle } from 'lucide-react';
 import { AuthContext } from './AuthContext';
 import { API_BASE } from './api';
 
@@ -36,11 +36,12 @@ export default function Signup({ onSwitchToLogin, theme, onToggleTheme }) {
       <div className="launcher-box">
         <div className="launcher-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <GitBranch size={16} color="var(--accent-primary)" />
-            <span className="mono" style={{ fontWeight: 700, fontSize: '13px', letterSpacing: '0.03em' }}>
-              MINI-GIT
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2L14 13H2L8 2Z" fill="currentColor" />
+            </svg>
+            <span className="mono" style={{ fontWeight: 700, fontSize: '13px' }}>
+              mini-git
             </span>
-            <span className="pill mono" style={{ fontSize: '10px' }}>NEW USER</span>
           </div>
           <button
             type="button"
@@ -55,17 +56,17 @@ export default function Signup({ onSwitchToLogin, theme, onToggleTheme }) {
         </div>
 
         <div className="launcher-body">
-          <div style={{ marginBottom: '14px' }}>
-            <div style={{ fontSize: '15px', fontWeight: 600, marginBottom: '4px' }}>
-              Create Account
-            </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-              Stores repositories &amp; snapshots in Cloudflare D1.
+          <div style={{ marginBottom: '18px' }}>
+            <h2 style={{ margin: '0 0 4px 0', fontSize: '17px', fontWeight: 600 }}>
+              Create account
+            </h2>
+            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+              Provision a personal repository workspace.
             </div>
           </div>
 
           {error && (
-            <div className="banner-error" style={{ borderRadius: '5px', marginBottom: '12px', border: '1px solid var(--danger-border)' }}>
+            <div className="banner-error" style={{ borderRadius: '6px', marginBottom: '12px', border: '1px solid var(--danger-border)' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <AlertCircle size={14} />
                 {error}
@@ -77,7 +78,7 @@ export default function Signup({ onSwitchToLogin, theme, onToggleTheme }) {
             <input
               type="text"
               className="input mono"
-              placeholder="username"
+              placeholder="Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -85,7 +86,7 @@ export default function Signup({ onSwitchToLogin, theme, onToggleTheme }) {
             <input
               type="email"
               className="input mono"
-              placeholder="email@domain.com"
+              placeholder="Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -93,18 +94,17 @@ export default function Signup({ onSwitchToLogin, theme, onToggleTheme }) {
             <input
               type="password"
               className="input mono"
-              placeholder="password"
+              placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
             <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%', marginTop: '4px' }}>
-              <UserPlus size={14} />
               {loading ? 'Creating...' : 'Create Account'}
             </button>
           </form>
 
-          <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--border-hairline)', display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-muted)' }}>
+          <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--border-hairline)', display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-muted)' }}>
             <span>Already registered?</span>
             <button
               type="button"
@@ -112,7 +112,7 @@ export default function Signup({ onSwitchToLogin, theme, onToggleTheme }) {
               style={{
                 background: 'none',
                 border: 'none',
-                color: 'var(--accent-primary)',
+                color: 'var(--text-primary)',
                 cursor: 'pointer',
                 padding: 0,
                 fontWeight: 600,
