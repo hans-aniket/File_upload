@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { AuthContext } from './AuthContext';
+import { API_BASE } from './api';
 
 export default function DiffViewer({ commitA, commitB }) {
   const [diffData, setDiffData] = useState(null);
@@ -13,7 +14,7 @@ export default function DiffViewer({ commitA, commitB }) {
         setLoading(true);
         setError(null);
         setDiffData(null);
-        const response = await authFetch(`http://localhost:5000/api/compare/${commitA}/${commitB}`);
+        const response = await authFetch(`${API_BASE}/compare/${commitA}/${commitB}`);
         const data = await response.json();
         setDiffData(data);
       } catch (err) {

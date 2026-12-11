@@ -2,6 +2,7 @@ import { useState, useContext } from 'react';
 import { AuthContext } from './AuthContext';
 import DiffViewer from './DiffViewer';
 import CommitGraph from './CommitGraph';
+import { API_BASE } from './api';
 
 export default function RepoDetail({ repo, onAddCommit, onDeleteRepo }) {
   const [message, setMessage] = useState('');
@@ -23,7 +24,7 @@ export default function RepoDetail({ repo, onAddCommit, onDeleteRepo }) {
 
   const handleViewFile = async (commitId, fileId, filename) => {
     const extension = filename.split('.').pop().toLowerCase();
-    const fileUrl = `http://localhost:5000/api/files/${fileId}`;
+    const fileUrl = `${API_BASE}/files/${fileId}`;
 
     const imageExts = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
     const pdfExts = ['pdf'];
@@ -46,7 +47,7 @@ export default function RepoDetail({ repo, onAddCommit, onDeleteRepo }) {
   const handleDownloadFile = async (e, fileId, filename) => {
     e.preventDefault();
     try {
-      const res = await authFetch(`http://localhost:5000/api/files/${fileId}?action=download`);
+      const res = await authFetch(`${API_BASE}/files/${fileId}?action=download`);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

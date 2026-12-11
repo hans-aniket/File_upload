@@ -6,8 +6,7 @@ import NewRepoForm from './NewRepoForm';
 import { AuthContext } from './AuthContext';
 import Login from './Login';
 import Signup from './Signup';
-
-const API_BASE = 'http://localhost:5000/api';
+import { API_BASE } from './api';
 
 export default function App() {
   const { token, authFetch, logout } = useContext(AuthContext);
