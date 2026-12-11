@@ -7,9 +7,9 @@ async function insertFile(db, repoId, filename, textContent, contentType = 'text
   const hash = await sha256Hex(bytes);
   const res = await db
     .prepare(
-      'INSERT INTO files (repo_id, filename, content_type, sha256, content) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO files (repo_id, filename, content_type, sha256, content, chunk_count, size_bytes) VALUES (?, ?, ?, ?, ?, 0, ?)'
     )
-    .bind(repoId, filename, contentType, hash, bytes)
+    .bind(repoId, filename, contentType, hash, bytes, bytes.length)
     .run();
   return res.meta.last_row_id;
 }

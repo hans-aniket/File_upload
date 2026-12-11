@@ -4,8 +4,13 @@ import { diffLines } from 'diff';
 import { createToken, hashPassword, requireAuth, sha256Hex, verifyPassword } from './auth.js';
 import { ensureDemoAccount, resetDemoAccount } from './demoSeed.js';
 
-const MAX_FILE_BYTES = 1_500_000;
-const BINARY_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf']);
+const CHUNK_SIZE = 750_000;
+const MAX_FILE_BYTES = 15_000_000;
+const BINARY_EXTS = new Set([
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf',
+  'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+  'zip', 'tar', 'gz', 'rar', '7z', 'exe', 'bin', 'mp3', 'mp4',
+]);
 const BRANCH_NAME_RE = /^[a-zA-Z0-9._/-]{1,64}$/;
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
@@ -15,6 +20,99 @@ function toUint8Array(blobValue) {
   if (blobValue instanceof ArrayBuffer) return new Uint8Array(blobValue);
   if (Array.isArray(blobValue)) return new Uint8Array(blobValue);
   return new Uint8Array(0);
+}
+
+/**
+ * Persists a file in D1, storing <= 750 KB inline on `files` and automatically
+ * splitting larger files into 750 KB chunks in `file_chunks`.
+ */
+async function saveFileToD1(db, { repoId, filename, contentType, bytes }) {
+  const hash = await sha256Hex(bytes);
+
+  if (bytes.length <= CHUNK_SIZE) {
+    const fileRes = await db
+      .prepare(
+        'INSERT INTO files (repo_id, filename, content_type, sha256, content, chunk_count, size_bytes) VALUES (?, ?, ?, ?, ?, 0, ?)'
+      )
+      .bind(repoId, filename, contentType, hash, bytes, bytes.length)
+      .run();
+    return fileRes.meta.last_row_id;
+  }
+
+  const chunkCount = Math.ceil(bytes.length / CHUNK_SIZE);
+  const fileRes = await db
+    .prepare(
+      'INSERT INTO files (repo_id, filename, content_type, sha256, content, chunk_count, size_bytes) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )
+    .bind(repoId, filename, contentType, hash, new Uint8Array(0), chunkCount, bytes.length)
+    .run();
+
+  const fileId = fileRes.meta.last_row_id;
+  try {
+    const batchSize = 3;
+    for (let i = 0; i < chunkCount; i += batchSize) {
+      const stmts = [];
+      for (let j = i; j < Math.min(i + batchSize, chunkCount); j++) {
+        const slice = bytes.subarray(j * CHUNK_SIZE, (j + 1) * CHUNK_SIZE);
+        stmts.push(
+          db
+            .prepare('INSERT INTO file_chunks (file_id, chunk_index, data) VALUES (?, ?, ?)')
+            .bind(fileId, j, slice)
+        );
+      }
+      await db.batch(stmts);
+    }
+    return fileId;
+  } catch (err) {
+    await db.prepare('DELETE FROM files WHERE id = ?').bind(fileId).run().catch(() => {});
+    throw err;
+  }
+}
+
+/** Reassembles full byte array for a file row (supporting both inline and chunked files). */
+async function readFileBytes(db, fileRow) {
+  if (!fileRow.chunk_count) {
+    return toUint8Array(fileRow.content);
+  }
+  const totalSize = Number(fileRow.size_bytes) || 0;
+  const out = new Uint8Array(totalSize);
+  let offset = 0;
+  for (let i = 0; i < fileRow.chunk_count; i++) {
+    const row = await db
+      .prepare('SELECT data FROM file_chunks WHERE file_id = ? AND chunk_index = ?')
+      .bind(fileRow.id, i)
+      .first();
+    if (!row) {
+      throw new Error(`Missing chunk ${i} for file ${fileRow.id}`);
+    }
+    const chunk = toUint8Array(row.data);
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return offset === totalSize ? out : out.subarray(0, offset);
+}
+
+/** Creates a ReadableStream that fetches and emits file chunks one at a time. */
+function createChunkedStream(db, fileId, chunkCount) {
+  return new ReadableStream({
+    async start(controller) {
+      try {
+        for (let i = 0; i < chunkCount; i++) {
+          const row = await db
+            .prepare('SELECT data FROM file_chunks WHERE file_id = ? AND chunk_index = ?')
+            .bind(fileId, i)
+            .first();
+          if (!row) {
+            throw new Error(`Missing chunk ${i} for file ${fileId}`);
+          }
+          controller.enqueue(toUint8Array(row.data));
+        }
+        controller.close();
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+  });
 }
 
 /** Format diffLines output with +/- lines and up to 3 lines of surrounding context. */
@@ -576,7 +674,7 @@ app.post('/api/commits', requireAuth, async (c) => {
       }
       const byteLen = textEncoder.encode(item.content || '').length;
       if (byteLen > MAX_FILE_BYTES) {
-        return c.json({ error: `File "${filename}" exceeds 1.5 MB free database limit` }, 413);
+        return c.json({ error: `File "${filename}" exceeds 15 MB free database limit` }, 413);
       }
     }
 
@@ -602,13 +700,13 @@ app.post('/api/commits', requireAuth, async (c) => {
     for (const item of inline_files) {
       const filename = item.filename.trim();
       const bytes = textEncoder.encode(item.content ?? '');
-      const hash = await sha256Hex(bytes);
-      const fileRes = await c.env.DB.prepare(
-        'INSERT INTO files (repo_id, filename, content_type, sha256, content) VALUES (?, ?, ?, ?, ?)'
-      )
-        .bind(repoId, filename, 'text/plain; charset=utf-8', hash, bytes)
-        .run();
-      commitFileLinks.push(fileRes.meta.last_row_id);
+      const fileId = await saveFileToD1(c.env.DB, {
+        repoId,
+        filename,
+        contentType: 'text/plain; charset=utf-8',
+        bytes,
+      });
+      commitFileLinks.push(fileId);
     }
 
     if (commitFileLinks.length > 0) {
@@ -655,7 +753,7 @@ app.post('/api/commits/:commitId/files', requireAuth, async (c) => {
 
     for (const file of uploadedFiles) {
       if (file.size > MAX_FILE_BYTES) {
-        return c.json({ error: `File "${file.name}" exceeds 1.5 MB free database limit` }, 413);
+        return c.json({ error: `File "${file.name}" exceeds 15 MB free database limit` }, 413);
       }
     }
 
@@ -685,16 +783,14 @@ app.post('/api/commits/:commitId/files', requireAuth, async (c) => {
       }
 
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const hash = await sha256Hex(bytes);
       const contentType = file.type || 'application/octet-stream';
+      const fileId = await saveFileToD1(c.env.DB, {
+        repoId,
+        filename: file.name,
+        contentType,
+        bytes,
+      });
 
-      const fileRes = await c.env.DB.prepare(
-        'INSERT INTO files (repo_id, filename, content_type, sha256, content) VALUES (?, ?, ?, ?, ?)'
-      )
-        .bind(repoId, file.name, contentType, hash, bytes)
-        .run();
-
-      const fileId = fileRes.meta.last_row_id;
       await c.env.DB.prepare('INSERT INTO commit_files (commit_id, file_id) VALUES (?, ?)')
         .bind(commitId, fileId)
         .run();
@@ -718,7 +814,7 @@ app.get('/api/files/:id', requireAuth, async (c) => {
     const fileId = Number(c.req.param('id'));
 
     const file = await c.env.DB.prepare(
-      `SELECT f.filename, f.content_type, f.content
+      `SELECT f.id, f.filename, f.content_type, f.content, f.chunk_count, f.size_bytes
        FROM files f
        JOIN repositories r ON f.repo_id = r.id
        WHERE f.id = ? AND r.owner_id = ?`
@@ -730,16 +826,25 @@ app.get('/api/files/:id', requireAuth, async (c) => {
       return c.json({ error: 'File not found' }, 404);
     }
 
-    const bytes = toUint8Array(file.content);
     const headers = new Headers({
       'Content-Type': file.content_type || 'application/octet-stream',
     });
 
     if (c.req.query('action') === 'download') {
-      const safeName = file.filename.replace(/["\r\n]/g, '_');
+      const safeName = file.filename.split('/').pop().replace(/["\r\n]/g, '_');
       headers.set('Content-Disposition', `attachment; filename="${safeName}"`);
     }
 
+    if (file.chunk_count > 0) {
+      if (file.size_bytes) {
+        headers.set('Content-Length', String(file.size_bytes));
+      }
+      const stream = createChunkedStream(c.env.DB, file.id, file.chunk_count);
+      return new Response(stream, { status: 200, headers });
+    }
+
+    const bytes = toUint8Array(file.content);
+    headers.set('Content-Length', String(bytes.length));
     return new Response(bytes, { status: 200, headers });
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -768,7 +873,7 @@ app.get('/api/repos/:id/files/history', requireAuth, async (c) => {
 
     const rowsRes = await c.env.DB.prepare(
       `SELECT c.id AS commit_id, c.message, c.branch_name, c.parent_id, c.merge_parent_id, c.created_at,
-              f.id AS file_id, f.filename, f.sha256, f.content
+              f.id AS file_id, f.filename, f.sha256, f.content, f.chunk_count, f.size_bytes
        FROM commits c
        JOIN commit_files cf ON c.id = cf.commit_id
        JOIN files f ON cf.file_id = f.id
@@ -782,22 +887,34 @@ app.get('/api/repos/:id/files/history', requireAuth, async (c) => {
     const isBinary = BINARY_EXTS.has(ext);
     const shaByCommitId = new Map(rowsRes.results.map((r) => [r.commit_id, r.sha256]));
 
-    const versions = rowsRes.results.map((row) => {
-      const parentSha = row.parent_id ? shaByCommitId.get(row.parent_id) : null;
-      const changed = !parentSha || parentSha !== row.sha256;
-      return {
-        commit_id: row.commit_id,
-        message: row.message,
-        branch_name: row.branch_name || 'main',
-        parent_id: row.parent_id,
-        merge_parent_id: row.merge_parent_id,
-        created_at: row.created_at,
-        file_id: row.file_id,
-        sha256: row.sha256,
-        changed,
-        content: isBinary ? null : textDecoder.decode(toUint8Array(row.content)),
-      };
-    });
+    const versions = await Promise.all(
+      rowsRes.results.map(async (row) => {
+        const parentSha = row.parent_id ? shaByCommitId.get(row.parent_id) : null;
+        const changed = !parentSha || parentSha !== row.sha256;
+        let content = null;
+        if (!isBinary) {
+          const bytes = await readFileBytes(c.env.DB, {
+            id: row.file_id,
+            content: row.content,
+            chunk_count: row.chunk_count,
+            size_bytes: row.size_bytes,
+          });
+          content = textDecoder.decode(bytes);
+        }
+        return {
+          commit_id: row.commit_id,
+          message: row.message,
+          branch_name: row.branch_name || 'main',
+          parent_id: row.parent_id,
+          merge_parent_id: row.merge_parent_id,
+          created_at: row.created_at,
+          file_id: row.file_id,
+          sha256: row.sha256,
+          changed,
+          content,
+        };
+      })
+    );
 
     return c.json({ filename, binary: isBinary, versions });
   } catch (err) {
@@ -812,7 +929,7 @@ app.get('/api/compare/:commitA/:commitB', requireAuth, async (c) => {
     const commitB = Number(c.req.param('commitB'));
 
     const query = `
-      SELECT f.filename, f.sha256, f.content
+      SELECT f.id, f.filename, f.sha256, f.content, f.chunk_count, f.size_bytes
       FROM files f
       JOIN commit_files cf ON f.id = cf.file_id
       JOIN repositories r ON f.repo_id = r.id
@@ -850,8 +967,12 @@ app.get('/api/compare/:commitA/:commitB', requireAuth, async (c) => {
         if (BINARY_EXTS.has(ext)) {
           modified.push({ filename, diff: ['File changed'] });
         } else {
-          const textA = textDecoder.decode(toUint8Array(fileA.content));
-          const textB = textDecoder.decode(toUint8Array(fileB.content));
+          const [bytesA, bytesB] = await Promise.all([
+            readFileBytes(c.env.DB, fileA),
+            readFileBytes(c.env.DB, fileB),
+          ]);
+          const textA = textDecoder.decode(bytesA);
+          const textB = textDecoder.decode(bytesB);
           modified.push({ filename, diff: formatContextDiff(textA, textB) });
         }
       }

@@ -46,7 +46,7 @@ export default function Settings({ repoCount, onResetDemo, onLogout }) {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px' }}>
             <span className="text-muted">Max File Upload Size</span>
-            <span>1.5 MB per file</span>
+            <span>15 MB per file (chunked in D1)</span>
           </div>
         </div>
       </div>

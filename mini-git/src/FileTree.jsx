@@ -1,8 +1,6 @@
 import { useState, useMemo } from 'react';
-import { buildFileTree } from './fileUtils';
+import { buildFileTree, isBinaryFilename } from './fileUtils';
 import CodeBlock from './CodeBlock';
-
-const BINARY_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf']);
 
 function TreeNode({ node, depth, collapsed, onToggleFolder, selectedFileId, onSelectFile }) {
   if (node.type === 'folder') {
@@ -162,7 +160,7 @@ export default function FileTree({
           >
             <strong style={{ fontSize: '14px', fontFamily: 'monospace' }}>{preview.filename}</strong>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              {!BINARY_EXTS.has(preview.filename.split('.').pop().toLowerCase()) && (
+              {!isBinaryFilename(preview.filename) && (
                 <>
                   <button
                     type="button"
@@ -200,6 +198,11 @@ export default function FileTree({
             )}
             {preview.type === 'pdf' && (
               <iframe src={preview.url} title="PDF Viewer" style={{ width: '100%', height: '500px', border: 'none', display: 'block' }} />
+            )}
+            {preview.type === 'binary' && (
+              <div style={{ textAlign: 'center', padding: '16px', color: 'var(--gh-text-secondary)', fontSize: '14px' }}>
+                Preview is not available for binary files (<code>{preview.filename}</code>). Click <strong>Download</strong> above to open it locally.
+              </div>
             )}
             {preview.type === 'text' && (
               <CodeBlock code={preview.content} filename={preview.filename} />

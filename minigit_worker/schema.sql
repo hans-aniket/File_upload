@@ -43,7 +43,16 @@ CREATE TABLE IF NOT EXISTS files (
   content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
   sha256 TEXT NOT NULL,
   content BLOB NOT NULL,
+  chunk_count INTEGER NOT NULL DEFAULT 0,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS file_chunks (
+  file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  chunk_index INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (file_id, chunk_index)
 );
 
 CREATE TABLE IF NOT EXISTS commit_files (

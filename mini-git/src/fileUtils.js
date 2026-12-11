@@ -1,5 +1,16 @@
 import { zipSync } from 'fflate';
 
+export const BINARY_EXTS = new Set([
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf',
+  'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+  'zip', 'tar', 'gz', 'rar', '7z', 'exe', 'bin', 'mp3', 'mp4',
+]);
+
+export function isBinaryFilename(filename = '') {
+  const ext = filename.split('.').pop().toLowerCase();
+  return BINARY_EXTS.has(ext);
+}
+
 /**
  * Converts a flat list of commit files (`{ id, filename }`) into a sorted folder/file tree.
  * Folders appear before files, both sorted alphabetically.

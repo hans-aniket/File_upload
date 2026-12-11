@@ -5,10 +5,8 @@ import CommitGraph from './CommitGraph';
 import CodeBlock from './CodeBlock';
 import FileTree from './FileTree';
 import FileEvolution from './FileEvolution.jsx';
-import { downloadCommitAsZip } from './fileUtils';
+import { downloadCommitAsZip, isBinaryFilename } from './fileUtils';
 import { API_BASE } from './api';
-
-const BINARY_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf']);
 
 export default function RepoDetail({
   repo,
@@ -150,8 +148,8 @@ export default function RepoDetail({
 
     try {
       setActionError(null);
-      const res = await authFetch(fileUrl);
       if (imageExts.includes(extension) || extension === 'pdf') {
+        const res = await authFetch(fileUrl);
         const blob = await res.blob();
         const objUrl = URL.createObjectURL(blob);
         setViewingFile({
@@ -161,7 +159,10 @@ export default function RepoDetail({
           filename,
           url: objUrl,
         });
+      } else if (isBinaryFilename(filename)) {
+        setViewingFile({ commitId, fileId, type: 'binary', filename });
       } else {
+        const res = await authFetch(fileUrl);
         const text = await res.text();
         setViewingFile({ commitId, fileId, type: 'text', filename, content: text });
       }
@@ -506,11 +507,11 @@ export default function RepoDetail({
                       className="form-control"
                       style={{ width: 'auto', maxWidth: '100%', padding: '4px 8px' }}
                     />
-                    {selectedFiles.length > 0 && (
-                      <div className="text-small text-muted" style={{ marginTop: '6px' }}>
-                        Selected: {selectedFiles.map((f) => f.name).join(', ')}
-                      </div>
-                    )}
+                    <div className="text-small text-muted" style={{ marginTop: '6px' }}>
+                      {selectedFiles.length > 0
+                        ? `Selected: ${selectedFiles.map((f) => f.name).join(', ')}`
+                        : 'Max 15 MB per file (files > 750 KB are automatically chunked in D1).'}
+                    </div>
                   </div>
                 )}
 
@@ -578,8 +579,7 @@ export default function RepoDetail({
                         <div className="gh-card-body" style={{ padding: '0' }}>
                           <div className="file-list" style={{ border: 'none', borderRadius: 0 }}>
                             {commit.files.map((f) => {
-                              const ext = f.filename.split('.').pop().toLowerCase();
-                              const isBinary = BINARY_EXTS.has(ext);
+                              const isBinary = isBinaryFilename(f.filename);
                               return (
                                 <div key={f.id} style={{ display: 'flex', flexDirection: 'column', borderBottom: '1px solid var(--gh-border)' }}>
                                   <div className="file-list-item" style={{ borderBottom: 'none' }}>
@@ -641,6 +641,12 @@ export default function RepoDetail({
 
                                       {viewingFile.type === 'pdf' && (
                                         <iframe src={viewingFile.url} title="PDF Viewer" style={{ width: '100%', height: '500px', border: 'none', display: 'block' }} />
+                                      )}
+
+                                      {viewingFile.type === 'binary' && (
+                                        <div style={{ textAlign: 'center', padding: '16px', color: 'var(--gh-text-secondary)', fontSize: '14px' }}>
+                                          Preview is not available for binary files (<code>{viewingFile.filename}</code>). Click <strong>Download</strong> above to open it locally.
+                                        </div>
                                       )}
 
                                       {viewingFile.type === 'text' && (
