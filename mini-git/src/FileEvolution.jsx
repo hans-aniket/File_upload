@@ -94,6 +94,11 @@ export default function FileEvolution({ repoId, filename, onClose, onRestoreVers
     return highlightCodeLines(currentSnap.version.content || '', filename);
   }, [currentSnap, filename]);
 
+  const baseHighlighted = useMemo(() => {
+    if (!currentSnap || !currentSnap.baseContent) return { lines: [] };
+    return highlightCodeLines(currentSnap.baseContent, filename);
+  }, [currentSnap, filename]);
+
   const handleTogglePlay = () => {
     if (!isPlaying && safeIndex >= displayedSnapshots.length - 1) {
       setTickIndex(0);
@@ -133,7 +138,12 @@ export default function FileEvolution({ repoId, filename, onClose, onRestoreVers
     return null;
   }
 
-  const { version, lines, stats } = currentSnap;
+  const { version, displayRows, stats } = currentSnap;
+  const showHeat = highlightMode === 'both' || highlightMode === 'heatmap';
+  const showDiff = highlightMode === 'both' || highlightMode === 'diff';
+  const rowsToRender = showDiff
+    ? displayRows
+    : displayRows.filter((r) => r.kind !== 'removed');
 
   return (
     <div className="gh-card fade-in" style={{ marginBottom: '24px', borderColor: '#0969da' }}>
@@ -326,55 +336,92 @@ export default function FileEvolution({ repoId, filename, onClose, onRestoreVers
             <span style={{ width: '12px', height: '12px', borderRadius: '2px', background: '#ffebe9', border: '1px solid #ff8182', display: 'inline-block' }} />
             3+× (hotspot)
           </span>
-          <span style={{ marginLeft: '8px' }}><strong>Step Diff:</strong> + added, ~ modified</span>
+          <span style={{ marginLeft: '6px' }}><strong>Diff:</strong></span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ width: '12px', height: '12px', borderRadius: '2px', background: '#e6ffec', border: '1px solid #1a7f37', display: 'inline-block' }} />
+            + added
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ width: '12px', height: '12px', borderRadius: '2px', background: '#fff8c5', border: '1px solid #d4a72c', display: 'inline-block' }} />
+            ~ modified
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ width: '12px', height: '12px', borderRadius: '2px', background: '#ffebe9', border: '1px solid #cf222e', display: 'inline-block' }} />
+            - removed
+          </span>
         </div>
 
-        {/* Code Table with Line Numbers, Churn Gutter & Highlighted HTML */}
+        {/* Code Table with Old/New Line Numbers, Churn Gutter & GitHub-Style Highlighting */}
         <div style={{ border: '1px solid var(--gh-border)', borderRadius: '6px', overflowX: 'auto', background: '#ffffff' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace', fontSize: '13px', lineHeight: '1.5' }}>
             <tbody>
-              {lines.map((line, i) => {
-                const showHeat = highlightMode === 'both' || highlightMode === 'heatmap';
-                const showDiff = highlightMode === 'both' || highlightMode === 'diff';
-                const heat = getChurnStyle(line.churn);
-                const rowBg =
-                  showDiff && line.status === 'added'
-                    ? '#e6ffec'
-                    : showDiff && line.status === 'modified'
-                    ? '#fff8c5'
-                    : '#ffffff';
+              {rowsToRender.map((row, idx) => {
+                const isRemoved = row.kind === 'removed';
+                const heat = getChurnStyle(row.churn);
 
-                const diffMark =
-                  showDiff && line.status === 'added'
-                    ? '+'
-                    : showDiff && line.status === 'modified'
-                    ? '~'
-                    : '';
+                let rowBg = '#ffffff';
+                let gutterBg = '#f6f8fa';
+                let diffMark = '';
+                let diffMarkColor = '#6e7781';
 
-                const diffMarkColor =
-                  line.status === 'added' ? '#1a7f37' : '#9a6700';
+                if (showDiff) {
+                  if (isRemoved) {
+                    rowBg = '#ffebe9';
+                    gutterBg = '#ffd7d5';
+                    diffMark = '-';
+                    diffMarkColor = '#cf222e';
+                  } else if (row.status === 'added') {
+                    rowBg = '#e6ffec';
+                    gutterBg = '#ccffd8';
+                    diffMark = '+';
+                    diffMarkColor = '#1a7f37';
+                  } else if (row.status === 'modified') {
+                    rowBg = '#fff8c5';
+                    gutterBg = '#fae17d';
+                    diffMark = '~';
+                    diffMarkColor = '#9a6700';
+                  }
+                }
 
-                const lineHtml = highlighted.lines[i] ?? '';
+                const lineHtml = isRemoved
+                  ? (row.oldLineNumber ? baseHighlighted.lines[row.oldLineNumber - 1] : '') ?? ''
+                  : (row.lineNumber ? highlighted.lines[row.lineNumber - 1] : '') ?? '';
+
+                const rowTitle = isRemoved
+                  ? `Removed in commit #${version.commit_id} (was line ${row.oldLineNumber} • born in #${row.bornCommitId})`
+                  : `Touched ${row.churn}× • Born in commit #${row.bornCommitId} • Last touched in #${row.lastTouchCommitId}`;
 
                 return (
-                  <tr
-                    key={line.lineNumber}
-                    style={{ backgroundColor: rowBg }}
-                    title={`Touched ${line.churn}× • Born in commit #${line.bornCommitId} • Last touched in #${line.lastTouchCommitId}`}
-                  >
+                  <tr key={`${row.kind}-${row.lineNumber ?? 'del'}-${row.oldLineNumber ?? idx}-${idx}`} style={{ backgroundColor: rowBg }} title={rowTitle}>
+                    {showDiff && (
+                      <td
+                        style={{
+                          width: '36px',
+                          minWidth: '36px',
+                          textAlign: 'right',
+                          padding: '1px 6px',
+                          color: isRemoved ? '#cf222e' : '#8c959f',
+                          userSelect: 'none',
+                          borderRight: '1px solid #eaeef2',
+                          backgroundColor: gutterBg,
+                        }}
+                      >
+                        {row.oldLineNumber ?? ''}
+                      </td>
+                    )}
                     <td
                       style={{
-                        width: '40px',
-                        minWidth: '40px',
+                        width: '38px',
+                        minWidth: '38px',
                         textAlign: 'right',
-                        padding: '1px 8px',
+                        padding: '1px 6px',
                         color: '#6e7781',
                         userSelect: 'none',
                         borderRight: '1px solid #eaeef2',
-                        backgroundColor: '#f6f8fa',
+                        backgroundColor: gutterBg,
                       }}
                     >
-                      {line.lineNumber}
+                      {row.lineNumber ?? ''}
                     </td>
                     {showHeat && (
                       <td
@@ -384,32 +431,39 @@ export default function FileEvolution({ repoId, filename, onClose, onRestoreVers
                           textAlign: 'center',
                           padding: '1px 6px',
                           fontSize: '11px',
-                          fontWeight: line.churn >= 2 ? 700 : 500,
-                          color: heat.fg,
-                          backgroundColor: heat.bg,
-                          borderRight: `2px solid ${heat.border}`,
+                          fontWeight: row.churn >= 2 ? 700 : 500,
+                          color: isRemoved ? '#cf222e' : heat.fg,
+                          backgroundColor: isRemoved ? '#ffd7d5' : heat.bg,
+                          borderRight: `2px solid ${isRemoved ? '#ff8182' : heat.border}`,
                           userSelect: 'none',
                         }}
                       >
-                        {line.churn}×
+                        {isRemoved ? 'del' : `${row.churn}×`}
                       </td>
                     )}
                     {showDiff && (
                       <td
                         style={{
-                          width: '20px',
-                          minWidth: '20px',
+                          width: '22px',
+                          minWidth: '22px',
                           textAlign: 'center',
                           padding: '1px 2px',
                           fontWeight: 700,
                           color: diffMarkColor,
+                          backgroundColor: gutterBg,
                           userSelect: 'none',
                         }}
                       >
                         {diffMark}
                       </td>
                     )}
-                    <td style={{ padding: '1px 12px', whiteSpace: 'pre' }}>
+                    <td
+                      style={{
+                        padding: '1px 12px',
+                        whiteSpace: 'pre',
+                        opacity: isRemoved ? 0.9 : 1,
+                      }}
+                    >
                       <span
                         className="hljs"
                         style={{ background: 'transparent', padding: 0 }}
